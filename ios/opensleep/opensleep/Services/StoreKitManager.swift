@@ -34,8 +34,8 @@ final class StoreKitManager: ObservableObject {
         // Check current entitlements and load product details
         Task {
             await updatePurchasedStatus()
-            await loadProduct()
             await restoreOnFirstLaunch()
+            await loadProduct()
         }
     }
 
@@ -54,16 +54,25 @@ final class StoreKitManager: ObservableObject {
     
     /// Loads the product details from the App Store to fetch the live localized price
     func loadProduct() async {
+        guard product == nil, !isLoadingProduct else { return }
         isLoadingProduct = true
         defer { isLoadingProduct = false }
-        
-        do {
-            let products = try await Product.products(for: [Self.lifetimeProductID])
-            if let found = products.first {
-                self.product = found
+
+        // The App Store can answer empty or fail for a while (e.g. right after launch), so retry before
+        // leaving the paywall on its manual retry button.
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .seconds(2 * attempt))
             }
-        } catch {
-            print("[StoreKitManager] Failed to load product: \(error.localizedDescription)")
+            do {
+                if let found = try await Product.products(for: [Self.lifetimeProductID]).first {
+                    product = found
+                    return
+                }
+                print("[StoreKitManager] App Store returned no product (attempt \(attempt + 1))")
+            } catch {
+                print("[StoreKitManager] Failed to load product: \(error.localizedDescription)")
+            }
         }
     }
     
@@ -113,34 +122,57 @@ final class StoreKitManager: ObservableObject {
         statusMessage = nil
         defer { isRestoring = false }
         
+        var syncError: Error?
         do {
             try await AppStore.sync()
-            await updatePurchasedStatus()
-            if isPremium {
-                statusMessage = "store_restored"
-            } else {
-                statusMessage = "store_no_purchases"
-            }
         } catch {
-            errorMessage = error.localizedDescription
+            syncError = error
         }
+        // Check even when the sync failed: the transactions already on this device may hold the purchase.
+        await updatePurchasedStatus()
+        if isPremium {
+            statusMessage = "store_restored"
+        } else if let syncError {
+            errorMessage = syncError.localizedDescription
+        } else {
+            statusMessage = "store_no_purchases"
+        }
+        await loadProduct()
     }
     
-    /// Checks all current entitlements to automatically restore purchases across devices / app reinstalls
+    /// Re-reads this Apple ID's transactions to restore purchases across devices / app reinstalls.
+    /// The lifetime unlock is only taken away when the App Store reports the purchase refunded or revoked:
+    /// an empty answer (App Store unreachable, transactions not synced yet) keeps the premium this device had.
     func updatePurchasedStatus() async {
-        var hasLifetimeAccess = false
-        
+        switch await lifetimeOwnership() {
+        case .owned:
+            isPremium = true
+            cachedIsPremium = true
+        case .revoked:
+            isPremium = false
+            cachedIsPremium = false
+        case .unknown:
+            break
+        }
+    }
+
+    private enum Ownership { case owned, revoked, unknown }
+
+    // Unverified transactions count too: a failed signature check (e.g. a wrong device clock) must not lock a
+    // buyer out of a one-time unlock.
+    private func lifetimeOwnership() async -> Ownership {
         for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result {
-                if transaction.productID == Self.lifetimeProductID && transaction.revocationDate == nil {
-                    hasLifetimeAccess = true
-                    break
-                }
+            let transaction = result.unsafePayloadValue
+            if transaction.productID == Self.lifetimeProductID && transaction.revocationDate == nil {
+                return .owned
             }
         }
-        
-        self.isPremium = hasLifetimeAccess
-        self.cachedIsPremium = hasLifetimeAccess
+        // currentEntitlements leaves out refunded purchases, and can come back empty before the device has
+        // synced; the latest transaction for the product tells those apart.
+        if let latest = await Transaction.latest(for: Self.lifetimeProductID) {
+            return latest.unsafePayloadValue.revocationDate == nil ? .owned : .revoked
+        }
+        return .unknown
     }
     
     /// Listens for external transaction updates (e.g. Family Sharing, outside device purchases, approvals)
