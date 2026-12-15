@@ -3,7 +3,6 @@ package app.opensleep.domain.sleep
 import java.util.Arrays
 
 /**
- * Port of com.urbandroid.util.Percentile from Sleep as Android.
  * Evaluates the p-th percentile of a collection or array of floats with linear interpolation.
  */
 class Percentile(private var quantile: Float = 50.0f) {

@@ -9,17 +9,16 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Core phone-only sleep tracking & 4-phase hypnogram engine.
- * Faithfully re-implemented from Sleep as Android (com.urbandroid.sleep) reference logic:
- * - ActivityAggregatorAccel & HighActivity (real-time filtering)
- * - AwakeWhenHighActivityFrequency (real-time & initial awake detection)
- * - DeepSleepDetectorV8 & RemDetectorV2 (real-time phase monitoring)
- * - SleepRecordHypnogramKt & SleepRecordHealthSession (session 4-phase hypnogram generation)
+ * Core phone-only sleep tracking & 4-phase hypnogram engine:
+ * - Activity aggregation & high-activity filtering (real-time)
+ * - High-activity awake detection (real-time & initial)
+ * - Deep sleep & REM phase detection (real-time phase monitoring)
+ * - Session 4-phase hypnogram generation
  */
 object HypnogramEngine {
 
     const val FRAMERATE_MS: Long = 10_000L // 10 seconds per raw epoch
-    const val DEEP_SLEEP_THRESHOLD = 3.1f // Reference version >= 10008 threshold
+    const val DEEP_SLEEP_THRESHOLD = 3.1f
     const val MIN_DEEP_SLEEP_MS = 15 * 60_000L // 15 minutes minimum deep sleep length
     const val MIN_REM_OCCURRENCE_DELAY_MS = 50 * 60_000L // REM only starts >= 50m after sleep onset
 
@@ -36,7 +35,7 @@ object HypnogramEngine {
     }
 
     // =========================================================================
-    // Real-Time Component 1: ActivityAggregatorAccel
+    // Real-Time Component 1: ActivityAggregator (accelerometer)
     // =========================================================================
     class ActivityAggregator {
         private val baseline = Moving.quantilePrecise(6, 0.5f) // 1-minute rolling median
@@ -146,7 +145,7 @@ object HypnogramEngine {
     }
 
     // =========================================================================
-    // Real-Time Component 3A: HighActivityAwakeDetector (Sleep as Android AwakeWhenHighActivity)
+    // Real-Time Component 3A: HighActivityAwakeDetector
     // =========================================================================
     class HighActivityAwakeDetector(
         val threshold: Float = 1.5f,
@@ -250,7 +249,7 @@ object HypnogramEngine {
     }
 
     // =========================================================================
-    // Real-Time Component 4: Real-Time Phase Indicator (DeepSleepDetectorV8)
+    // Real-Time Component 4: Real-Time Phase Indicator
     // =========================================================================
     class LivePhaseDetector(private val smartWakeupSensitivityChecks: Int = 3) {
         private val highActivityCountShort = Moving.sum(6) // 1 min window

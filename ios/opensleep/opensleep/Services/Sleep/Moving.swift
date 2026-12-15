@@ -1,6 +1,6 @@
 import Foundation
 
-/// Circular ring buffer for Float values matching FloatRingBuffer.java
+/// Fixed-size circular ring buffer for Float values.
 final class FloatRingBuffer {
     let maxSize: Int
     private var values: [Float]
@@ -54,7 +54,7 @@ final class FloatRingBuffer {
     }
 }
 
-/// Sliding window functions matching com.urbandroid.sleep.snoring.feature.Moving
+/// Sliding window functions.
 enum Moving {
 
     static func avg(period: Int) -> (Float) -> Float {

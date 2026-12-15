@@ -16,7 +16,7 @@ class SleepStageAnalyzerTest {
         val stages = analyzer.computeStages(start)
         val types = stages.map { it.type }.toSet()
 
-        assertTrue("Sleep as Android V8 phase detector should settle quiet frames into deep sleep", SleepStageType.DEEP in types)
+        assertTrue("Phase detector should settle quiet frames into deep sleep", SleepStageType.DEEP in types)
         assertTrue("REM should not be produced from clock cycles alone", SleepStageType.REM !in types)
     }
 
@@ -32,7 +32,7 @@ class SleepStageAnalyzerTest {
 
         val stages = analyzer.computeStages(start)
 
-        assertTrue("REM should come from RemDetectorV1 deep-to-light timing, not a clock heuristic", stages.any { it.type == SleepStageType.REM })
+        assertTrue("REM should come from deep-to-light timing, not a clock heuristic", stages.any { it.type == SleepStageType.REM })
     }
 
     @Test

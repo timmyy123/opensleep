@@ -1,6 +1,6 @@
 import Foundation
 
-/// Port of com.urbandroid.sleep.domain.AdaptiveNormalizationFilter from Sleep as Android.
+/// Adaptive normalization filter for activity signals.
 enum AdaptiveNormalizationFilter {
 
     final class ANFResult {

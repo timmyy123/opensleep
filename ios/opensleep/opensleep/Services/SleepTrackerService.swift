@@ -7,7 +7,7 @@ import AVFoundation
 import UIKit
 
 /// Manages sleep tracking on iOS supporting both Sonar (Contactless) and
-/// Accelerometer (Mattress) tracking modes, matching Sleep as Android.
+/// Accelerometer (Mattress) tracking modes.
 class SleepTrackerService: ObservableObject {
 
     static let bgTaskId = "app.opensleep.sleepanalysis"

@@ -6,7 +6,7 @@ import kotlin.math.min
 
 class LowLevelActivityAggregator(sampleRate: Int) {
     
-    // Exact circular buffer matching Sleep as Android FloatRingBuffer
+    // Fixed-size circular buffer
     private class FloatRingBuffer(val maxSize: Int) {
         init { require(maxSize > 0) }
         private val values = FloatArray(maxSize)

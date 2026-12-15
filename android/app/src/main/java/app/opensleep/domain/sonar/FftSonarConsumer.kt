@@ -1,6 +1,6 @@
 package app.opensleep.domain.sonar
 
-import app.opensleep.domain.UrbandroidFFT
+import app.opensleep.domain.RealFFT
 import app.opensleep.domain.dsp.IirFilter
 import app.opensleep.domain.dsp.IirFilterDesignFisher
 import app.opensleep.domain.dsp.FilterPassType
@@ -38,7 +38,7 @@ class FftSonarConsumer(val sampleRate: Int) {
 
         // Run Real FFT
         val fftData = filtered.copyOf()
-        UrbandroidFFT.realForward(fftData)
+        RealFFT.realForward(fftData)
 
         // Bins for 20 kHz to 22 kHz
         val binFrom = (20000.0 * fArr.size / sampleRate).toInt().coerceIn(0, fArr.size / 2 - 1)

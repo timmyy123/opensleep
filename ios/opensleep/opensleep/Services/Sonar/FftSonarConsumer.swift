@@ -47,7 +47,7 @@ class FftSonarConsumer {
         }
 
         // Run Real FFT and compute power spectrum
-        let power = UrbandroidFFT.powerSpectrum(filtered)
+        let power = RealFFT.powerSpectrum(filtered)
 
         // Extract magnitudes for bins between 20,000 Hz and 22,000 Hz
         let n = fArr.count

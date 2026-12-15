@@ -8,8 +8,7 @@ import kotlin.math.sqrt
 /**
  * Pure-Kotlin in-place real FFT.
  *
- * Mirrors JTransforms FloatFFT_1D.realForward() used internally by
- * com.urbandroid.sleep.sensor.respiration.v2.RespiratoryDetectorV21.
+ * Mirrors JTransforms FloatFFT_1D.realForward().
  *
  * Output layout (same as JTransforms real-forward):
  *   out[0]        = Re[0]   (DC)
@@ -19,7 +18,7 @@ import kotlin.math.sqrt
  *
  * Only power-of-two sizes are supported.
  */
-internal object UrbandroidFFT {
+internal object RealFFT {
 
     /**
      * In-place real forward FFT.

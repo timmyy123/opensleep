@@ -4,7 +4,7 @@ import java.util.Arrays
 import java.util.BitSet
 
 /**
- * Port of com.urbandroid.sleep.domain.AdaptiveNormalizationFilter from Sleep as Android.
+ * Adaptive normalization filter for activity signals.
  */
 object AdaptiveNormalizationFilter {
 

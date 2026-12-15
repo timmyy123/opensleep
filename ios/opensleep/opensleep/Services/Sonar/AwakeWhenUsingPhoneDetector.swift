@@ -80,7 +80,7 @@ class AwakeWhenUsingPhoneDetector {
 
     func isAwake() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        // Sleep as Android's sensitivity 3 branch:
+        // Sensitivity 3 branch:
         // isScreenOn() && (awakeOrientation || sensitivity >= 3) && (awakeAcceleration || sensitivity >= 2)
         // -> screen-on is enough, even if the phone is lying flat.
         return ts != nil

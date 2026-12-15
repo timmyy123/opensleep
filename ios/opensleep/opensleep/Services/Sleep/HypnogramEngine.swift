@@ -1,7 +1,6 @@
 import Foundation
 
 /// Core phone-only sleep tracking & 4-phase hypnogram engine.
-/// Faithfully ported from Sleep as Android (com.urbandroid.sleep) reference logic.
 enum HypnogramEngine {
 
     static let framerateSec: TimeInterval = 10.0 // 10s per raw epoch
@@ -146,7 +145,7 @@ enum HypnogramEngine {
     }
 
     // =========================================================================
-    // Real-Time Component 3A: HighActivityAwakeDetector (Sleep as Android AwakeWhenHighActivity)
+    // Real-Time Component 3A: HighActivityAwakeDetector
     // =========================================================================
     final class HighActivityAwakeDetector {
         let threshold: Float

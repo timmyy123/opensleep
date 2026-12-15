@@ -2,12 +2,11 @@ import Foundation
 import Accelerate
 
 /**
- * Real FFT using Apple vDSP — mirrors JTransforms FloatFFT_1D.realForward()
- * used by RespiratoryDetectorV21 in com.urbandroid.sleep.
+ * Real FFT using Apple vDSP — mirrors JTransforms FloatFFT_1D.realForward().
  *
  * Power spectrum output: energy[k] for bins k = 0 .. N/2.
  */
-enum UrbandroidFFT {
+enum RealFFT {
     private static var setups: [vDSP_Length: FFTSetup] = [:]
     private static let lock = NSLock()
 

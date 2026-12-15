@@ -9,8 +9,7 @@ import kotlin.math.sqrt
 
 /**
  * High-level Sleep Stage Analyzer for phone-only tracking.
- * Connects 10-second accelerometer sampling to HypnogramEngine based on
- * Sleep as Android (com.urbandroid.sleep) reference logic.
+ * Connects 10-second accelerometer sampling to HypnogramEngine.
  */
 class SleepStageAnalyzer {
 
