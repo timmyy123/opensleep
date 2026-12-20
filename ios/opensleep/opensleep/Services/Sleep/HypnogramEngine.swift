@@ -1,590 +1,602 @@
 import Foundation
 
-/// Core phone-only sleep tracking & 4-phase hypnogram engine.
 enum HypnogramEngine {
 
-    static let framerateSec: TimeInterval = 10.0 // 10s per raw epoch
-    static let deepSleepThreshold: Float = 3.1
-    static let minDeepSleepSec: TimeInterval = 15.0 * 60.0 // 15 minutes
-    static let minRemDelaySec: TimeInterval = 50.0 * 60.0 // REM only occurs >= 50m
+    static let framerateMs: Int64 = 10_000
+    static let watcherRateMs: Int64 = 30_000
+    static let missingValue: Float = -0.001
+
+    private static let deepSleepThreshold: Float = 3.1
+    private static let minDeepSleepMs: Int64 = 900_000
+    private static let minHypnogramMs: Int64 = 1_200_000
+    private static let awakeMergeGapMs: Int64 = 300_000
+    private static let awakeExclusionMarginMs: Int64 = 60_000
+    private static let longAwakeMs: Int64 = 360_000
+    private static let minuteMs: Int64 = 60_000
 
     enum RawPhase {
-        case deep, light, rem, awake, broken
+        case deep, light, broken
+    }
+
+    struct Interval: Equatable {
+        let from: Int64
+        let to: Int64
+
+        var length: Int64 { to - from }
+
+        func intersection(_ other: Interval) -> Interval? {
+            if from >= other.from && to <= other.to { return self }
+            if other.from >= from && other.to <= to { return other }
+            if from >= other.from && from <= other.to { return Interval(from: from, to: other.to) }
+            if other.from < from { return nil }
+            if other.from <= to { return Interval(from: other.from, to: to) }
+            return nil
+        }
     }
 
     struct PhaseInterval {
-        let startDate: Date
-        let endDate: Date
+        let from: Int64
+        let to: Int64
         let phase: RawPhase
 
-        var duration: TimeInterval {
-            endDate.timeIntervalSince(startDate)
+        var length: Int64 { to - from }
+    }
+
+    final class AwakeEvents {
+        struct Event: Equatable {
+            let timestamp: Int64
+            let isStart: Bool
+        }
+
+        private var events: [Event] = []
+
+        func copy() -> AwakeEvents {
+            let other = AwakeEvents()
+            other.events = events
+            return other
+        }
+
+        func clear() {
+            events.removeAll()
+        }
+
+        func toList() -> [Event] {
+            events
+        }
+
+        func add(_ timestamp: Int64, isStart: Bool) {
+            add(timestamp, isStart: isStart, retry: 0)
+        }
+
+        private func add(_ timestamp: Int64, isStart: Bool, retry: Int) {
+            let ordinal = isStart ? 0 : 1
+            var i = events.count
+            while i > 0 {
+                let previous = events[i - 1]
+                if previous.isStart == isStart && previous.timestamp == timestamp {
+                    if retry < 30 {
+                        add(timestamp + 1, isStart: isStart, retry: retry + 1)
+                    } else {
+                        events.insert(Event(timestamp: timestamp, isStart: isStart), at: i)
+                    }
+                    return
+                }
+                let previousOrdinal = previous.isStart ? 0 : 1
+                if previous.timestamp >= timestamp && (previous.timestamp != timestamp || previousOrdinal <= ordinal) {
+                    i -= 1
+                    continue
+                }
+                events.insert(Event(timestamp: timestamp, isStart: isStart), at: i)
+                return
+            }
+            events.insert(Event(timestamp: timestamp, isStart: isStart), at: 0)
+        }
+
+        func intervals() -> [Interval] {
+            var result: [Interval] = []
+            var starts: [Int64] = []
+            for event in events {
+                if event.isStart {
+                    starts.append(event.timestamp)
+                } else if let start = starts.popLast() {
+                    result.append(Interval(from: start, to: event.timestamp))
+                }
+            }
+            return result
         }
     }
 
-    // =========================================================================
-    // Real-Time Component 1: ActivityAggregator
-    // =========================================================================
-    final class ActivityAggregator {
-        private let baseline = Moving.quantilePrecise(period: 6, quantile: 0.5)
-        private let highActivityDetector = HighActivityDetector(factor: 1.1)
-
-        struct Result {
-            let rawActivity: Float
-            let actigraph: Float
-            let isSomeActivity: BooleanLiteralType
-            let isHighActivity: BooleanLiteralType
-        }
-
-        init() {}
-
-        func update(peakMagnitude: Float) -> Result {
-            let base = baseline(peakMagnitude)
-            let actigraph = abs(peakMagnitude - base)
-            let (isSome, isHigh) = highActivityDetector.update(actigraph: actigraph)
-            return Result(rawActivity: peakMagnitude, actigraph: actigraph, isSomeActivity: isSome, isHighActivity: isHigh)
-        }
+    struct ActivityResult {
+        let rawActivity: Float
+        let actigraph: Float
+        let isSomeActivity: Bool
+        let isHighActivity: Bool
     }
 
-    // =========================================================================
-    // Real-Time Component 2: HighActivityDetector
-    // =========================================================================
     final class HighActivityDetector {
         private var callCount = 0
-        private let someActivityThreshold: Float
-        private let highActivityThreshold: Float
         private let median = Moving.quantileScalable(period: 720, quantile: 0.5)
-        private let maximum = Moving.max(period: 720)
+        private let maximum = Moving.quantileScalable(period: 720, quantile: 0.995)
 
-        init(factor: Float = 1.1) {
-            self.someActivityThreshold = 2.5 * factor
-            self.highActivityThreshold = 3.3 * factor
+        func update(_ value: Float) -> (isSomeActivity: Bool, isHighActivity: Bool) {
+            callCount += 1
+            let result = evaluate(value)
+            return callCount >= 30 ? result : (false, false)
         }
 
-        func update(actigraph: Float) -> (isSome: Bool, isHigh: Bool) {
-            callCount += 1
-            if callCount < 30 {
-                return (false, false)
+        private func evaluate(_ value: Float) -> (isSomeActivity: Bool, isHighActivity: Bool) {
+            var amplitude = abs(value)
+            let medianValue = median(amplitude)
+            if medianValue != 0.0 {
+                amplitude /= medianValue
             }
-            var absVal = abs(actigraph)
-            let medVal = median(absVal)
-            if medVal != 0.0 {
-                absVal /= medVal
-            }
-            var maxVal = maximum(absVal)
-            if maxVal <= 1.0 {
-                return (false, false)
-            }
+            var maxValue = maximum(amplitude)
+            if maxValue <= 1.0 { return (false, false) }
             if callCount < 360 {
-                maxVal = max(100.0, maxVal)
+                maxValue = max(100.0, maxValue)
             }
-            let exponent = 1.0 / log10(Double(maxVal))
-            let score = Float(pow(Double(min(maxVal, absVal)), exponent))
-            return (score > someActivityThreshold, score > highActivityThreshold)
+            let score = Float(pow(Double(min(maxValue, amplitude)), 1.0 / log10(Double(maxValue))))
+            return (score > 2.5, score > 3.3)
         }
     }
 
-    // =========================================================================
-    // Real-Time Component 3: AwakeDetector (ANF Frequency based)
-    // =========================================================================
-    final class AwakeDetector {
-        let threshold: Float
-        let windowSize: Int
-        private(set) var isCurrentlyAwake: Bool = false
+    final class AccelActivityAggregator {
+        private let baseline = Moving.quantilePrecise(period: 6, quantile: 0.5)
+        private let highActivityDetector = HighActivityDetector()
+
+        func update(_ value: Float) -> ActivityResult {
+            let actigraph = abs(value - baseline(value))
+            let result = highActivityDetector.update(actigraph)
+            return ActivityResult(
+                rawActivity: value,
+                actigraph: actigraph,
+                isSomeActivity: result.isSomeActivity,
+                isHighActivity: result.isHighActivity
+            )
+        }
+    }
+
+    final class SonarActivityAggregator {
+        private let highActivityDetector = HighActivityDetector()
+
+        func update(_ value: Float) -> ActivityResult {
+            let result = highActivityDetector.update(value)
+            return ActivityResult(
+                rawActivity: value,
+                actigraph: value,
+                isSomeActivity: result.isSomeActivity,
+                isHighActivity: result.isHighActivity
+            )
+        }
+    }
+
+    final class LivePhaseDetector {
+        private let sensitivityChecks: Int
+        private let highActivityCount = Moving.sum(period: 6)
+        private let someActivityCount = Moving.sum(period: 30)
+        private var pointsCount = 0
+
+        init(sensitivityChecks: Int = 3) {
+            self.sensitivityChecks = sensitivityChecks
+        }
+
+        func update(isHighActivity: Bool, isSomeActivity: Bool) -> SleepStageType {
+            let highCount = highActivityCount(isHighActivity ? 1.0 : 0.0)
+            let someCount = someActivityCount(isSomeActivity ? 1.0 : 0.0)
+            pointsCount += 1
+            if pointsCount < 12 { return .light }
+            let isDeep = Int(highCount.rounded()) < 1 || Int(someCount.rounded()) < sensitivityChecks
+            return isDeep ? .deep : .light
+        }
+    }
+
+    final class AverageActivityOverThreshold {
+        private let threshold: Float
+        private var callCount = 0
+        private var looksLikeMilliG = false
+        private let averageActivity = Moving.avg(period: 30)
+
+        init(threshold: Float) {
+            self.threshold = threshold
+        }
+
+        func update(_ activity: Float) -> Bool {
+            callCount += 1
+            if activity > 150.0 && !looksLikeMilliG {
+                looksLikeMilliG = true
+            }
+            let limit = (looksLikeMilliG ? 100.0 : 1.0) * threshold
+            let average = averageActivity(activity)
+            return callCount >= 30 && average > limit
+        }
+    }
+
+    final class AwakeWhenHighActivity {
+        private let classifier: AverageActivityOverThreshold
+        private var lastAwakeDetected: Int64 = 0
+
+        init(threshold: Float = 1.5) {
+            classifier = AverageActivityOverThreshold(threshold: threshold)
+        }
+
+        func update(_ activity: Float, nowMs: Int64) {
+            if classifier.update(activity) {
+                lastAwakeDetected = nowMs
+            }
+        }
+
+        func isAwake(nowMs: Int64) -> Bool {
+            nowMs - lastAwakeDetected < 60_000
+        }
+    }
+
+    final class AwakeWhenHighActivityFrequency {
+        private let threshold: Float
+        private let windowSize: Int
+        var beginningRecomputed = false
 
         init(threshold: Float = 0.35, windowSize: Int = 30) {
             self.threshold = threshold
             self.windowSize = windowSize
         }
 
-        func update(history: [Float]) -> Bool {
-            guard history.count >= windowSize else { return false }
-            let anfResult = AdaptiveNormalizationFilter.normalizeAmplitudes(history)
-            let flags = anfResult.getHighActivityFlagsFloat(threshold: 3.0)
-
-            var sum: Float = 0.0
-            let start = flags.count - windowSize
-            for i in start..<flags.count {
-                sum += flags[i]
-            }
-            let avg = sum / Float(windowSize)
-            let awake = avg >= threshold
-            isCurrentlyAwake = awake
-            return awake
+        func isAwake(history: [Float], sessionStartMs: Int64, nowMs: Int64, events: AwakeEvents) -> Bool {
+            if history.count < windowSize { return false }
+            let flags = AdaptiveNormalizationFilter.normalizeAmplitudes(history).getHighActivityFlagsFloat(threshold: 3.0)
+            let result = HypnogramEngine.average(flags, flags.count - windowSize, flags.count) >= threshold
+            recomputeBeginning(flags: flags, sessionStartMs: sessionStartMs, nowMs: nowMs, events: events)
+            return result
         }
 
-        func detectBeginningAwake(history: [Float], startDate: Date) -> [(Date, Date)] {
-            guard history.count >= windowSize else { return [] }
-            let anfResult = AdaptiveNormalizationFilter.normalizeAmplitudes(history)
-            let flags = anfResult.getHighActivityFlagsFloat(threshold: 3.0)
-
-            var intervals: [(Date, Date)] = []
-            let sumFilter = Moving.sum(period: windowSize)
-            var awakeMask = [Bool](repeating: false, count: flags.count)
+        private func recomputeBeginning(flags: [Float], sessionStartMs: Int64, nowMs: Int64, events: AwakeEvents) {
+            if beginningRecomputed || flags.count < 720 { return }
+            let millisPerPoint = (nowMs - sessionStartMs) / Int64(flags.count)
+            if millisPerPoint < 9000 || millisPerPoint > 11000 {
+                beginningRecomputed = true
+                return
+            }
+            let sum = Moving.sum(period: windowSize)
+            var awake = false
             for i in 0..<flags.count {
-                awakeMask[i] = sumFilter(flags[i]) >= (threshold * Float(windowSize))
-            }
-
-            var inAwake = false
-            var awakeStart = startDate
-            for i in 0..<awakeMask.count {
-                let epochTime = startDate.addingTimeInterval(Double(i) * framerateSec)
-                if awakeMask[i] && !inAwake {
-                    inAwake = true
-                    awakeStart = epochTime
-                } else if !awakeMask[i] && inAwake {
-                    inAwake = false
-                    intervals.append((awakeStart, epochTime))
+                let over = sum(flags[i]) >= threshold * Float(windowSize)
+                if awake && !over {
+                    events.add(Int64(i) * millisPerPoint + sessionStartMs, isStart: false)
+                    awake = false
+                }
+                if !awake && over {
+                    events.add(Int64(i) * millisPerPoint + sessionStartMs, isStart: true)
+                    awake = true
                 }
             }
-            if inAwake {
-                intervals.append((awakeStart, startDate.addingTimeInterval(Double(flags.count) * framerateSec)))
+            if awake {
+                events.add(Int64(flags.count) * millisPerPoint + sessionStartMs, isStart: false)
             }
-            return intervals
+            beginningRecomputed = true
         }
     }
 
-    // =========================================================================
-    // Real-Time Component 3A: HighActivityAwakeDetector
-    // =========================================================================
-    final class HighActivityAwakeDetector {
-        let threshold: Float
-        let persistenceSec: TimeInterval
-        private var lastAwakeDate: Date?
-        private let avgActivity = Moving.avg(period: 3)
-
-        init(threshold: Float = 1.5, persistenceSec: TimeInterval = 60.0) {
-            self.threshold = threshold
-            self.persistenceSec = persistenceSec
+    fileprivate static func average(_ values: [Float], _ from: Int, _ to: Int) -> Float {
+        if to - from == 0 { return 0.0 }
+        var sum: Float = 0.0
+        var count = 0
+        var i = from
+        while i < to {
+            sum += values[i]
+            count += 1
+            i += 1
         }
-
-        func update(actigraph: Float, isHighActivity: Bool, timestamp: Date = Date()) -> Bool {
-            let avg = avgActivity(actigraph)
-            let isOverThreshold = isHighActivity || actigraph >= threshold || (avg >= threshold * 0.8)
-            if isOverThreshold {
-                lastAwakeDate = timestamp
-            }
-            guard let last = lastAwakeDate else { return false }
-            return timestamp.timeIntervalSince(last) < persistenceSec
-        }
-
-        func reset() {
-            lastAwakeDate = nil
-        }
+        if count == 0 { return 0.0 }
+        return sum / Float(count)
     }
-
-    // =========================================================================
-    // Actigraphy Awake Interval Detection (Sleep Onset Latency & Active Epochs)
-    // =========================================================================
-    static func detectAwakeIntervals(
-        history: [Float],
-        startDate: Date,
-        threshold: Float = 1.5,
-        persistenceSec: TimeInterval = 60.0
-    ) -> [(Date, Date)] {
-        guard !history.isEmpty else { return [] }
-        let count = history.count
-        let avgFilter = Moving.avg(period: 3)
-        var smoothed = [Float](repeating: 0.0, count: count)
-        for i in 0..<count {
-            smoothed[i] = avgFilter(history[i])
-        }
-
-        var isAwakeArray = [Bool](repeating: false, count: count)
-        var lastAwakeEpoch = -100
-
-        let persistenceEpochs = max(1, Int(persistenceSec / framerateSec))
-        for i in 0..<count {
-            let act = history[i]
-            let avg = smoothed[i]
-            if act >= threshold || avg >= threshold * 0.8 {
-                lastAwakeEpoch = i
-            }
-            if i - lastAwakeEpoch < persistenceEpochs {
-                isAwakeArray[i] = true
-            }
-        }
-
-        // Sleep Onset Latency (SOL) detection:
-        var sustainedQuietCount = 0
-        var solEndEpoch = 0
-        for i in 0..<count {
-            if history[i] < 0.3 && smoothed[i] < 0.3 {
-                sustainedQuietCount += 1
-                if sustainedQuietCount >= 18 { // 3 minutes of stillness
-                    solEndEpoch = i - 18
-                    break
-                }
-            } else {
-                sustainedQuietCount = 0
-            }
-        }
-
-        if sustainedQuietCount < 18 {
-            let sessionAvg = history.reduce(0.0, +) / Float(count)
-            if sessionAvg >= 0.3 {
-                // Entire session was active (e.g. typing on bed without sleeping)
-                return [(startDate, startDate.addingTimeInterval(Double(count) * framerateSec))]
-            }
-        } else if solEndEpoch > 0 {
-            for i in 0...solEndEpoch {
-                isAwakeArray[i] = true
-            }
-        }
-
-        var intervals: [(Date, Date)] = []
-        var inAwake = false
-        var awakeStart = startDate
-        for i in 0..<count {
-            let epochTime = startDate.addingTimeInterval(Double(i) * framerateSec)
-            if isAwakeArray[i] && !inAwake {
-                inAwake = true
-                awakeStart = epochTime
-            } else if !isAwakeArray[i] && inAwake {
-                inAwake = false
-                intervals.append((awakeStart, epochTime))
-            }
-        }
-        if inAwake {
-            intervals.append((awakeStart, startDate.addingTimeInterval(Double(count) * framerateSec)))
-        }
-
-        return intervals
-    }
-
-    // =========================================================================
-    // Real-Time Component 4: LivePhaseDetector
-    // =========================================================================
-    final class LivePhaseDetector {
-        private let smartWakeupChecks: Int
-        private let highActivityShort = Moving.sum(period: 6) // 1 min
-        private let someActivityLong = Moving.sum(period: 30) // 5 min
-        private var pointsCount = 0
-
-        init(smartWakeupChecks: Int = 3) {
-            self.smartWakeupChecks = smartWakeupChecks
-        }
-
-        func update(isHighActivity: Bool, isSomeActivity: Bool) -> SleepStageType {
-            let highCount = highActivityShort(isHighActivity ? 1.0 : 0.0)
-            let someCount = someActivityLong(isSomeActivity ? 1.0 : 0.0)
-            pointsCount += 1
-
-            if pointsCount < 12 {
-                return .light
-            }
-            let isDeep = Int(round(highCount)) < 1 || Int(round(someCount)) < smartWakeupChecks
-            return isDeep ? .deep : .light
-        }
-    }
-
-    // =========================================================================
-    // Post-Processing: Hypnogram & 4-Phase Reconstruction
-    // =========================================================================
 
     static func buildHypnogram(
-        rawActigraphHistory: [Float],
-        startDate: Date,
-        endDate: Date,
-        awakeIntervals: [(Date, Date)]
+        rawHistory: [Float],
+        sessionStartMs: Int64,
+        sessionEndMs: Int64,
+        awakeEvents: AwakeEvents,
+        lastActivityUpdateMs: Int64
     ) -> [SleepStage] {
-        let size = rawActigraphHistory.count
-        guard size >= 12 && endDate > startDate else {
-            let avg = !rawActigraphHistory.isEmpty ? (rawActigraphHistory.reduce(0.0, +) / Float(rawActigraphHistory.count)) : 0.0
-            let stageType: SleepStageType = (avg >= 0.3 || !awakeIntervals.isEmpty) ? .awake : .light
-            return [SleepStage(type: stageType, startDate: startDate, endDate: max(endDate, startDate.addingTimeInterval(60)))]
+        if sessionEndMs <= sessionStartMs { return [] }
+        let events = awakeEvents.copy()
+        let size = rawHistory.count
+        var filtered = rawHistory
+        var highActivityFlags: IndexSet?
+
+        if size != 0 && (sessionEndMs - sessionStartMs) / Int64(size) <= 15_000 && size >= 12 {
+            let aggregation = size < 90 ? 3 : (size < 360 ? 6 : 30)
+            let excluded = computeExcludedIndices(events.intervals(), size, lastActivityUpdateMs)
+            let normalized = AdaptiveNormalizationFilter.normalizeAmplitudes(filtered, excluded: excluded)
+            highActivityFlags = normalized.getHighActivityFlags(threshold: 2.5)
+            filtered = normalized.aggregateOutput(aggregation)
         }
 
-        // 1. Detect actigraphy-based awake intervals & combine with external awake intervals
-        let actigraphyAwake = detectAwakeIntervals(history: rawActigraphHistory, startDate: startDate)
-        var allAwake = awakeIntervals
-        allAwake.append(contentsOf: actigraphyAwake)
-        let mergedAwake = mergeIntervals(allAwake, maxGapSec: 5.0 * 60.0)
-
-        // 2. Excluded indices
-        var excluded = IndexSet()
-        for awake in mergedAwake {
-            let fromIdx = Int(awake.0.timeIntervalSince(startDate) / framerateSec).clamped(to: 0...(size - 1))
-            let toIdx = Int(awake.1.timeIntervalSince(startDate) / framerateSec).clamped(to: 0...(size - 1))
-            if fromIdx <= toIdx {
-                excluded.insert(integersIn: fromIdx...toIdx)
+        var base: [PhaseInterval] = []
+        var rem: [Interval] = []
+        if let flags = highActivityFlags, !filtered.isEmpty {
+            let perPoint = millisPerPoint(sessionStartMs, sessionEndMs, filtered.count)
+            let aggregation = Int(perPoint / framerateMs)
+            if Int64(filtered.count) * perPoint > minHypnogramMs {
+                let frequency = highActivityFrequency(flags, filtered.count, aggregation)
+                base = postProcessDeepIntervals(
+                    classifyActivitySegments(filtered, frequency, sessionStartMs, sessionEndMs, perPoint)
+                )
+                rem = detectRem(base)
             }
         }
-        let initExcludeCount = min(size / 5, 60)
-        excluded.insert(integersIn: 0..<initExcludeCount)
-        if excluded.count > Int(Double(size) * 0.66) {
-            excluded.removeAll()
-        }
 
-        // 3. Adaptive Normalization Filter
-        let anfResult = AdaptiveNormalizationFilter.normalizeAmplitudes(rawActigraphHistory, excluded: excluded)
-        let highActivityFlags = anfResult.getHighActivityFlags(threshold: 2.5)
-
-        // 4. Aggregation factor
-        let aggregation = size < 90 ? 3 : (size < 360 ? 6 : 30)
-        let aggregatedHistory = anfResult.aggregateOutput(aggregation)
-        let epochSec = Double(aggregation) * framerateSec
-
-        // 5. High Activity Frequency
-        let highActivityFreq = computeHighActivityFrequency(
-            flags: highActivityFlags,
-            targetSize: aggregatedHistory.count,
-            aggregation: aggregation
-        )
-
-        // 6. Activity segment classification
-        let rawIntervals = classifyActivitySegments(
-            history: aggregatedHistory,
-            haFreq: highActivityFreq,
-            startDate: startDate,
-            endDate: endDate,
-            epochSec: epochSec,
-            aggregation: aggregation
-        )
-
-        // 7. Deep sleep post-processing (convert < 15 min to light, merge light)
-        let postProcessedDeep = postProcessDeepIntervals(rawIntervals)
-
-        // 8. REM detection (following deep >= 10m and light >= 15m after 50m)
-        let remIntervals = detectREM(intervals: postProcessedDeep, sessionStart: startDate)
-
-        // 9. Awake Overlap Resolution
-        let clearedRem = clearRemAtAwake(remIntervals: remIntervals, awakeIntervals: mergedAwake)
-
-        // 10. Non-overlapping Segment Normalization: AWAKE > REM > LIGHT > DEEP
-        return normalizeToFourPhases(
-            startDate: startDate,
-            endDate: endDate,
-            baseSegments: postProcessedDeep,
-            remSegments: clearedRem,
-            awakeSegments: mergedAwake
-        )
+        clearRecordOverlaps(events, sessionStartMs, sessionEndMs)
+        mergeOverlaps(events, awakeMergeGapMs)
+        let awake = events.intervals()
+        let clearedRem = rem.flatMap { clearRemAtAwake($0, awake) }.filter { $0.length >= 5 * minuteMs }
+        return toStages(sessionStartMs, sessionEndMs, base, clearedRem, awake)
     }
 
-    private static func computeHighActivityFrequency(flags: IndexSet, targetSize: Int, aggregation: Int) -> [Float] {
-        let totalPoints = targetSize * aggregation
-        var fArr = [Float](repeating: 0.0, count: totalPoints)
-        for idx in flags where idx < totalPoints {
-            fArr[idx] = 1.0
+    private static func timestampToHistoryIndex(_ timestamp: Int64, _ size: Int, _ lastActivityUpdateMs: Int64) -> Int {
+        (size - 1) - Int((lastActivityUpdateMs - timestamp) / framerateMs)
+    }
+
+    private static func computeExcludedIndices(_ awake: [Interval], _ size: Int, _ lastActivityUpdateMs: Int64) -> IndexSet {
+        var indexSet = IndexSet()
+        for interval in awake {
+            let last = min(
+                timestampToHistoryIndex(interval.to + awakeExclusionMarginMs, size, lastActivityUpdateMs),
+                size - 1
+            )
+            if last < 0 { continue }
+            var i = max(timestampToHistoryIndex(interval.from - awakeExclusionMarginMs, size, lastActivityUpdateMs), 0)
+            while i <= last {
+                indexSet.insert(i)
+                i += 1
+            }
         }
-        let avgFunc = Moving.avg(period: aggregation)
-        var smoothed = [Float](repeating: 0.0, count: totalPoints)
-        for i in 0..<totalPoints {
-            smoothed[i] = avgFunc(fArr[i])
+        let leading = min(size / 5, 60)
+        if leading > 0 {
+            indexSet.insert(integersIn: 0..<leading)
         }
-        var decimated = [Float](repeating: 0.0, count: targetSize)
-        for i in 0..<targetSize {
-            decimated[i] = smoothed[i * aggregation]
+        if Double(indexSet.count) > Double(size) * 0.66 {
+            indexSet.removeAll()
         }
-        return decimated
+        return indexSet
+    }
+
+    private static func millisPerPoint(_ fromMs: Int64, _ toMs: Int64, _ points: Int) -> Int64 {
+        let perPoint = (toMs - fromMs) / Int64(points)
+        if perPoint <= 25_000 { return 10_000 }
+        if perPoint <= 50_000 { return 30_000 }
+        return perPoint <= 100_000 ? 60_000 : 300_000
+    }
+
+    private static func highActivityFrequency(_ indexSet: IndexSet, _ targetSize: Int, _ aggregation: Int) -> [Float] {
+        let total = targetSize * aggregation
+        var flags = [Float](repeating: 0.0, count: total)
+        let limit = min((indexSet.last ?? -1) + 1, total)
+        var i = 0
+        while i < limit {
+            if indexSet.contains(i) {
+                flags[i] = 1.0
+            }
+            i += 1
+        }
+        for index in 0..<total {
+            flags[index] = average(flags, index, min(index + aggregation, total))
+        }
+        if aggregation == 1 { return flags }
+        let length = total / aggregation
+        return (0..<length).map { flags[$0 * aggregation] }
     }
 
     private static func classifyActivitySegments(
-        history: [Float],
-        haFreq: [Float],
-        startDate: Date,
-        endDate: Date,
-        epochSec: TimeInterval,
-        aggregation: Int
+        _ history: [Float],
+        _ highActivityFrequency: [Float],
+        _ fromMs: Int64,
+        _ toMs: Int64,
+        _ millisPerPoint: Int64
     ) -> [PhaseInterval] {
-        let count = history.count
-        guard count > 0 else { return [] }
-        let fMin = min(3.0 / Float(aggregation), 0.1)
-        var phases = [RawPhase](repeating: .light, count: count)
-
-        for i in 0..<count {
-            let v = history[i]
-            if v < 0.0 {
-                phases[i] = .broken
-            } else if v < deepSleepThreshold {
-                phases[i] = .deep
+        let minFrequency = min(Float(3 / Int(millisPerPoint / framerateMs)), 0.1)
+        let phases: [RawPhase] = history.indices.map { i in
+            let value = history[i]
+            if value < 0.0 {
+                return .broken
+            } else if value >= deepSleepThreshold {
+                let frequency = highActivityFrequency[i]
+                return (frequency <= 0.0 || frequency >= minFrequency) ? .light : .deep
             } else {
-                let freq = i < haFreq.count ? haFreq[i] : 0.0
-                if freq <= 0.0 || freq >= fMin {
-                    phases[i] = .light
-                } else {
-                    phases[i] = .deep
-                }
+                return .deep
             }
         }
-
         var intervals: [PhaseInterval] = []
-        var currentPhase = phases[0]
-        var segStart = startDate
-
-        for i in 1..<count {
-            if phases[i] != currentPhase {
-                let segEnd = startDate.addingTimeInterval(Double(i) * epochSec)
-                intervals.append(PhaseInterval(startDate: segStart, endDate: segEnd, phase: currentPhase))
-                currentPhase = phases[i]
-                segStart = segEnd
+        var runStart = 0
+        for i in phases.indices {
+            if i == phases.count - 1 || phases[i + 1] != phases[i] {
+                intervals.append(
+                    PhaseInterval(
+                        from: Int64(runStart) * millisPerPoint + fromMs,
+                        to: Int64(i + 1) * millisPerPoint + fromMs,
+                        phase: phases[i]
+                    )
+                )
+                runStart = i + 1
             }
         }
-        intervals.append(PhaseInterval(startDate: segStart, endDate: endDate, phase: currentPhase))
+        if let last = intervals.last, last.to < toMs {
+            intervals[intervals.count - 1] = PhaseInterval(from: last.from, to: toMs, phase: last.phase)
+        }
         return intervals
     }
 
     private static func postProcessDeepIntervals(_ intervals: [PhaseInterval]) -> [PhaseInterval] {
         let converted = intervals.map { interval -> PhaseInterval in
-            if interval.phase == .deep && interval.duration < minDeepSleepSec {
-                return PhaseInterval(startDate: interval.startDate, endDate: interval.endDate, phase: .light)
+            if interval.phase == .deep && interval.length < minDeepSleepMs {
+                return PhaseInterval(from: interval.from, to: interval.to, phase: .light)
             }
             return interval
         }
-
-        var merged: [PhaseInterval] = []
-        for interval in converted {
-            if let last = merged.last, last.phase == .light && interval.phase == .light {
-                _ = merged.removeLast()
-                merged.append(PhaseInterval(startDate: last.startDate, endDate: interval.endDate, phase: .light))
-            } else {
-                merged.append(interval)
-            }
-        }
-        return merged
-    }
-
-    private static func detectREM(intervals: [PhaseInterval], sessionStart: Date) -> [PhaseInterval] {
-        var remList: [PhaseInterval] = []
-        let minDeep = 10.0 * 60.0
-        let minLight = 15.0 * 60.0
-        let remDelay = 10.0 * 60.0
-        let fiveMin = 5.0 * 60.0
-        let maxRem = 50.0 * 60.0
-
-        for i in 1..<intervals.count {
-            let prev = intervals[i - 1]
-            let curr = intervals[i]
-
-            if prev.phase == .deep && prev.duration >= minDeep {
-                if curr.phase == .light && curr.duration >= minLight {
-                    let remStart = curr.startDate.addingTimeInterval(remDelay)
-                    let remAvailable = curr.duration - remDelay
-                    let halfInterval = Double((Int(remAvailable / fiveMin) + 1) / 2) * fiveMin
-                    let remDuration = min(remAvailable, min(maxRem, max(fiveMin, halfInterval)))
-                    let remEnd = remStart.addingTimeInterval(remDuration)
-
-                    let allowedStart = sessionStart.addingTimeInterval(minRemDelaySec)
-                    if allowedStart <= remStart {
-                        remList.append(PhaseInterval(startDate: remStart, endDate: remEnd, phase: .rem))
-                    } else if remEnd.timeIntervalSince(allowedStart) >= fiveMin {
-                        remList.append(PhaseInterval(startDate: allowedStart, endDate: remEnd, phase: .rem))
-                    }
+        var result: [PhaseInterval] = []
+        var lightStart: Int64 = 0
+        for i in converted.indices {
+            let current = converted[i]
+            if current.phase == .light {
+                let previous = i == 0 ? nil : converted[i - 1]
+                let next = i == converted.count - 1 ? nil : converted[i + 1]
+                if previous == nil || previous!.phase != .light {
+                    lightStart = current.from
                 }
+                if next == nil || next!.phase != .light {
+                    result.append(PhaseInterval(from: lightStart, to: current.to, phase: .light))
+                }
+            } else {
+                result.append(current)
             }
         }
-        return remList
+        return result
     }
 
-    private static func mergeIntervals(_ intervals: [(Date, Date)], maxGapSec: TimeInterval) -> [(Date, Date)] {
-        guard !intervals.isEmpty else { return [] }
-        let sorted = intervals.sorted { $0.0 < $1.0 }
-        var merged: [(Date, Date)] = []
-        var current = sorted[0]
+    private static func detectRem(_ intervals: [PhaseInterval]) -> [Interval] {
+        let minDeep = 10 * minuteMs
+        let minLight = 15 * minuteMs
+        let delay = 10 * minuteMs
+        let step = 5 * minuteMs
+        let maxLength = 50 * minuteMs
+        var result: [Interval] = []
+        var i = 1
+        while i < intervals.count {
+            defer { i += 1 }
+            let previous = intervals[i - 1]
+            if previous.phase != .deep || previous.length < minDeep { continue }
+            let current = intervals[i]
+            if current.phase != .light || current.length < minLight { continue }
+            let start = current.from + delay
+            let available = current.length - delay
+            let end = start + min(available, min(maxLength, max(step, (((available / step) + 1) / 2) * step)))
+            let earliest = intervals[0].from + 50 * minuteMs
+            if earliest <= start {
+                result.append(Interval(from: start, to: end))
+            } else if end - earliest >= step {
+                result.append(Interval(from: earliest, to: end))
+            }
+        }
+        return result
+    }
 
-        for i in 1..<sorted.count {
-            let next = sorted[i]
-            if next.0.timeIntervalSince(current.1) <= maxGapSec {
-                current = (current.0, max(current.1, next.1))
+    private static func clearRecordOverlaps(_ events: AwakeEvents, _ fromMs: Int64, _ toMs: Int64) {
+        let intervals = events.intervals()
+        events.clear()
+        let record = Interval(from: fromMs, to: toMs)
+        for interval in intervals {
+            guard let intersection = record.intersection(interval) else { continue }
+            events.add(intersection.from, isStart: true)
+            events.add(intersection.to, isStart: false)
+        }
+    }
+
+    private static func mergeOverlaps(_ events: AwakeEvents, _ maxGapMs: Int64) {
+        let intervals = events.intervals()
+        if intervals.count <= 1 { return }
+        events.clear()
+        var merged: [Interval] = []
+        var current = intervals[0]
+        for i in 1..<intervals.count {
+            let next = intervals[i]
+            if next.from - current.to <= maxGapMs {
+                current = Interval(from: current.from, to: next.to)
             } else {
                 merged.append(current)
+                current = next
             }
         }
         merged.append(current)
-        return merged
+        for interval in merged {
+            events.add(interval.from, isStart: true)
+            events.add(interval.to, isStart: false)
+        }
     }
 
-    private static func clearRemAtAwake(remIntervals: [PhaseInterval], awakeIntervals: [(Date, Date)]) -> [PhaseInterval] {
-        let fiveMin = 5.0 * 60.0
-        var currentRem = remIntervals
-
-        for awake in awakeIntervals {
-            var updated: [PhaseInterval] = []
-            for rem in currentRem {
-                if rem.endDate <= awake.0 || rem.startDate >= awake.1 {
-                    updated.append(rem)
-                } else {
-                    if rem.startDate < awake.0 && awake.0.timeIntervalSince(rem.startDate) >= fiveMin {
-                        updated.append(PhaseInterval(startDate: rem.startDate, endDate: awake.0, phase: .rem))
-                    }
-                    if rem.endDate > awake.1 && rem.endDate.timeIntervalSince(awake.1) >= fiveMin {
-                        updated.append(PhaseInterval(startDate: awake.1, endDate: rem.endDate, phase: .rem))
-                    }
+    private static func clearRemAtAwake(_ rem: Interval, _ awake: [Interval]) -> [Interval] {
+        var current = rem
+        var last: Interval?
+        var result: [Interval] = []
+        for interval in awake {
+            if current.to <= interval.from { break }
+            if interval.intersection(current) == nil { continue }
+            if interval.from <= current.from && interval.to >= current.to {
+                last = Interval(from: 0, to: 0)
+                break
+            }
+            if interval.from > current.from {
+                if interval.to >= current.to {
+                    last = Interval(from: current.from, to: interval.from)
+                    break
                 }
+                result.append(Interval(from: current.from, to: interval.from))
             }
-            currentRem = updated
+            if interval.length >= longAwakeMs {
+                last = Interval(from: 0, to: 0)
+                break
+            }
+            current = Interval(from: interval.to, to: current.to)
         }
-        return currentRem
+        let remainder = last ?? current
+        if remainder.length > 0 {
+            result.append(remainder)
+        }
+        return result
     }
 
-    private static func normalizeToFourPhases(
-        startDate: Date,
-        endDate: Date,
-        baseSegments: [PhaseInterval],
-        remSegments: [PhaseInterval],
-        awakeSegments: [(Date, Date)]
+    private static func toStages(
+        _ fromMs: Int64,
+        _ toMs: Int64,
+        _ base: [PhaseInterval],
+        _ rem: [Interval],
+        _ awake: [Interval]
     ) -> [SleepStage] {
-        var boundaries: Set<Date> = [startDate, endDate]
-        for b in baseSegments {
-            boundaries.insert(b.startDate.clamped(min: startDate, max: endDate))
-            boundaries.insert(b.endDate.clamped(min: startDate, max: endDate))
+        func clamp(_ value: Int64) -> Int64 { min(max(value, fromMs), toMs) }
+        var boundaries: Set<Int64> = [fromMs, toMs]
+        for interval in base {
+            boundaries.insert(clamp(interval.from))
+            boundaries.insert(clamp(interval.to))
         }
-        for r in remSegments {
-            boundaries.insert(r.startDate.clamped(min: startDate, max: endDate))
-            boundaries.insert(r.endDate.clamped(min: startDate, max: endDate))
+        for interval in rem {
+            boundaries.insert(clamp(interval.from))
+            boundaries.insert(clamp(interval.to))
         }
-        for a in awakeSegments {
-            boundaries.insert(a.0.clamped(min: startDate, max: endDate))
-            boundaries.insert(a.1.clamped(min: startDate, max: endDate))
+        for interval in awake {
+            boundaries.insert(clamp(interval.from))
+            boundaries.insert(clamp(interval.to))
         }
-
-        let sortedPoints = boundaries.sorted()
-        var stages: [SleepStage] = []
-
-        for i in 0..<(sortedPoints.count - 1) {
-            let segStart = sortedPoints[i]
-            let segEnd = sortedPoints[i + 1]
-            guard segEnd > segStart else { continue }
-            let mid = Date(timeIntervalSinceReferenceDate: (segStart.timeIntervalSinceReferenceDate + segEnd.timeIntervalSinceReferenceDate) / 2.0)
-
-            // Hierarchy 1: AWAKE
-            if awakeSegments.contains(where: { $0.0 <= mid && mid < $0.1 }) {
-                stages.append(SleepStage(type: .awake, startDate: segStart, endDate: segEnd))
-                continue
-            }
-
-            // Hierarchy 2: REM
-            if remSegments.contains(where: { $0.startDate <= mid && mid < $0.endDate }) {
-                stages.append(SleepStage(type: .rem, startDate: segStart, endDate: segEnd))
-                continue
-            }
-
-            // Hierarchy 3 & 4: Base DEEP / LIGHT
-            let base = baseSegments.first { $0.startDate <= mid && mid < $0.endDate }
-            let stageType: SleepStageType = (base?.phase == .deep) ? .deep : .light
-            stages.append(SleepStage(type: stageType, startDate: segStart, endDate: segEnd))
-        }
-
-        // Collapse adjacent identical stages
-        var collapsed: [SleepStage] = []
-        for stage in stages {
-            if let last = collapsed.last, last.type == stage.type {
-                _ = collapsed.removeLast()
-                collapsed.append(SleepStage(type: last.type, startDate: last.startDate, endDate: stage.endDate))
+        let points = boundaries.sorted()
+        var stages: [(type: SleepStageType, start: Int64, end: Int64)] = []
+        var i = 0
+        while i < points.count - 1 {
+            defer { i += 1 }
+            let start = points[i]
+            let end = points[i + 1]
+            let middle = (start + end) / 2
+            let type: SleepStageType
+            if awake.contains(where: { $0.from <= middle && middle < $0.to }) {
+                type = .awake
+            } else if rem.contains(where: { $0.from <= middle && middle < $0.to }) {
+                type = .rem
+            } else if let phase = base.first(where: { $0.from <= middle && middle < $0.to })?.phase {
+                switch phase {
+                case .deep: type = .deep
+                case .light: type = .light
+                case .broken: continue
+                }
             } else {
-                collapsed.append(stage)
+                continue
+            }
+            if let previous = stages.last, previous.type == type, previous.end == start {
+                stages[stages.count - 1] = (type, previous.start, end)
+            } else {
+                stages.append((type, start, end))
             }
         }
-        return collapsed
-    }
-}
-
-private extension Comparable {
-    func clamped(to range: ClosedRange<Self>) -> Self {
-        min(max(self, range.lowerBound), range.upperBound)
-    }
-
-    func clamped(min minVal: Self, max maxVal: Self) -> Self {
-        Swift.min(Swift.max(self, minVal), maxVal)
+        return stages.map {
+            SleepStage(
+                type: $0.type,
+                startDate: Date(timeIntervalSince1970: Double($0.start) / 1000.0),
+                endDate: Date(timeIntervalSince1970: Double($0.end) / 1000.0)
+            )
+        }
     }
 }

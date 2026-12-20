@@ -45,6 +45,14 @@ struct opensleepApp: App {
                     Task {
                         await healthKit.requestAuthorization()
                     }
+                    #if DEBUG
+                    if let raw = ProcessInfo.processInfo.environment["OPENSLEEP_AUTOSTART"],
+                       let mode = TrackingSensorMode(rawValue: raw) {
+                        DebugCapture.start()
+                        tracker.trackingMode = mode
+                        tracker.startTracking()
+                    }
+                    #endif
                 }
         }
     }

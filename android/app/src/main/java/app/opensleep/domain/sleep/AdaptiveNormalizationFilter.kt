@@ -3,9 +3,6 @@ package app.opensleep.domain.sleep
 import java.util.Arrays
 import java.util.BitSet
 
-/**
- * Adaptive normalization filter for activity signals.
- */
 object AdaptiveNormalizationFilter {
 
     class ANFResult(
@@ -106,7 +103,7 @@ object AdaptiveNormalizationFilter {
 
         val upperBound = getConservativeUpperBound(copy, bitSet)
         if (upperBound <= 1.0f) {
-            return ANFResult(fArr, copy, noiseEstimate.toDouble(), 0.0, 1.0)
+            return ANFResult(fArr, copy, 0.0, 0.0, 1.0)
         }
 
         val dUpperBound = upperBound.toDouble()
@@ -114,8 +111,7 @@ object AdaptiveNormalizationFilter {
         for (i in 0 until length) {
             val v = copy[i]
             if (v >= 0.0f) {
-                val clamped = Math.min(upperBound, v)
-                copy[i] = Math.pow(clamped.toDouble(), exponent).toFloat()
+                copy[i] = Math.pow(Math.min(upperBound, v).toDouble(), exponent).toFloat()
             }
         }
 

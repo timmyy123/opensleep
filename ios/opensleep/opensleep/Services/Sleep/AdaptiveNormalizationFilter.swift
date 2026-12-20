@@ -104,7 +104,7 @@ enum AdaptiveNormalizationFilter {
 
         let upperBound = getConservativeUpperBound(copy, excluded)
         if upperBound <= 1.0 {
-            return ANFResult(input: arr, output: copy, median: Double(noiseEstimate), max: 0.0, exponent: 1.0)
+            return ANFResult(input: arr, output: copy, median: 0.0, max: 0.0, exponent: 1.0)
         }
 
         let dUpperBound = Double(upperBound)

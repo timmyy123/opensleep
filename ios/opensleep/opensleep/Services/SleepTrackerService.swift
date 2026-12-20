@@ -25,25 +25,17 @@ class SleepTrackerService: ObservableObject {
     // Audio / Sonar components
     private var audioEngine: AVAudioEngine?
     private var audioSourceNode: AVAudioSourceNode?
-    private var chirpProducer: ChirpProducer?
-    private var fftSonar: FftSonarConsumer?
-    private var activityAggregator: LowLevelActivityAggregator?
-    private var lastSonarSampleTime = Date.distantPast
     private let audioRebuildQueue = DispatchQueue(label: "app.opensleep.audioRebuild", qos: .userInitiated)
-    private var audioChunkBuffer: [Float] = []
-    private let audioChunkLock = NSLock()
-    private var isAudioDrainScheduled = false
-    private let sonarAnalysisChunkSize = 4096
-    private let minSonarInterval: TimeInterval = 0.5
-    private var lastSonarEnqueueTime = Date.distantPast
-    private let sonarOutputGain: Float = 0.08
-    private let sonarSilenceMultiplier = 4
+    private let sonarLock = NSLock()
+    private var sonarReceiver: SonarReceiver?
+    private var pendingSonarSamples = 0
+    private let sonarOutputGain: Float = 1.0
 
     private let analysisQueue = DispatchQueue(label: "app.opensleep.analysisQueue", qos: .userInitiated)
     private var motionOpQueue: OperationQueue?
     private var interruptionObserver: AnyObject?
     private var routeChangeObserver: AnyObject?
-
+    private var mediaResetObserver: AnyObject?
 
     // Timers
     private let sampleInterval: TimeInterval = 0.05 // ~20 Hz
@@ -69,6 +61,7 @@ class SleepTrackerService: ObservableObject {
     @MainActor
     func configure(modelContext: ModelContext) {
         self.modelContext = modelContext
+        guard !isTracking else { return }
 
         let descriptor = FetchDescriptor<SleepSession>()
         if let sessions = try? modelContext.fetch(descriptor) {
@@ -76,7 +69,7 @@ class SleepTrackerService: ObservableObject {
             if !orphaned.isEmpty {
                 for session in orphaned {
                     print("[SleepTracker] Found orphaned active session: \(session.id). Closing it.")
-                    session.endDate = Date()
+                    session.endDate = session.stages.map(\.endDate).max() ?? session.startDate
                 }
                 try? modelContext.save()
             }
@@ -106,13 +99,9 @@ class SleepTrackerService: ObservableObject {
         currentStage = .light
         print("[SleepTracker] Created new SleepSession: \(session.id)")
 
+        let sessionStart = session.startDate
         analysisQueue.sync { [weak self] in
-            self?.analyzer.clear()
-            self?.audioChunkLock.lock()
-            self?.audioChunkBuffer.removeAll()
-            self?.isAudioDrainScheduled = false
-            self?.lastSonarEnqueueTime = .distantPast
-            self?.audioChunkLock.unlock()
+            self?.analyzer.start(sessionStart: sessionStart)
         }
         isTracking = true
 
@@ -146,18 +135,11 @@ class SleepTrackerService: ObservableObject {
         // Remove observers immediately so no further audio or lifecycle events fire
         removeLifecycleObservers()
 
-
         // Stop motion sensors and timers
         motionManager.stopAccelerometerUpdates()
         motionOpQueue = nil
         stageFlushTimer?.cancel(); stageFlushTimer = nil
         sonarPollTimer?.cancel(); sonarPollTimer = nil
-
-        // Clear audio buffer
-        audioChunkLock.lock()
-        audioChunkBuffer.removeAll()
-        isAudioDrainScheduled = false
-        audioChunkLock.unlock()
 
         // Teardown audio engine and deactivate session asynchronously on the rebuild queue
         audioRebuildQueue.async { [weak self] in
@@ -165,14 +147,17 @@ class SleepTrackerService: ObservableObject {
         }
 
         guard let session = activeSession else { return }
-        session.endDate = Date()
+        let endDate = Date()
+        session.endDate = endDate
         let startDate = session.startDate
         let analyzer = self.analyzer
         let modelContext = self.modelContext
 
         print("[SleepTracker] Computing final 4-phase stages for session: \(session.id)")
-        let stages = analyzer.computeStages(sleepStart: startDate)
-        session.stages = stages
+        let stages = analyzer.computeStages(sleepStart: startDate, end: endDate)
+        if !stages.isEmpty {
+            session.stages = stages
+        }
         try? modelContext?.save()
         print("[SleepTracker] Saved \(stages.count) final stages to session.")
 
@@ -190,6 +175,7 @@ class SleepTrackerService: ObservableObject {
     // MARK: - Accelerometer Mode
 
     private func startAccelerometerTracking() {
+        analyzer.sensorMode = .accelerometer
         guard motionManager.isAccelerometerAvailable else {
             print("[SleepTracker] Accelerometer not available.")
             return
@@ -210,9 +196,10 @@ class SleepTrackerService: ObservableObject {
             let x = data.acceleration.x * 9.80665
             let y = data.acceleration.y * 9.80665
             let z = data.acceleration.z * 9.80665
+            let timestamp = Date(timeIntervalSinceNow: data.timestamp - ProcessInfo.processInfo.systemUptime)
 
             self.analysisQueue.async {
-                self.analyzer.addSample(timestamp: Date(), x: x, y: y, z: z)
+                self.analyzer.addSample(timestamp: timestamp, x: x, y: y, z: z)
                 let liveStage = self.analyzer.currentStage
                 DispatchQueue.main.async {
                     if self.currentStage != liveStage {
@@ -226,10 +213,10 @@ class SleepTrackerService: ObservableObject {
     // MARK: - Sonar Mode
 
     private func startSonarTracking() {
+        analyzer.sensorMode = .sonar
         setupAudioSession(category: .playAndRecord, mode: .measurement, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
         buildAndStartSonarEngine()
 
-        // Also start low-frequency accelerometer as supplementary sensor
         if motionManager.isAccelerometerAvailable {
             let queue = OperationQueue()
             queue.name = "app.opensleep.motionQueue"
@@ -241,8 +228,9 @@ class SleepTrackerService: ObservableObject {
                 let x = data.acceleration.x * 9.80665
                 let y = data.acceleration.y * 9.80665
                 let z = data.acceleration.z * 9.80665
+                let timestamp = Date(timeIntervalSinceNow: data.timestamp - ProcessInfo.processInfo.systemUptime)
                 self.analysisQueue.async {
-                    self.analyzer.addSample(timestamp: Date(), x: x, y: y, z: z)
+                    self.analyzer.addSample(timestamp: timestamp, x: x, y: y, z: z)
                 }
             }
         }
@@ -252,7 +240,10 @@ class SleepTrackerService: ObservableObject {
         pollTimer.schedule(deadline: .now() + 10.0, repeating: 10.0)
         pollTimer.setEventHandler { [weak self] in
             guard let self else { return }
-            let act = self.activityAggregator?.getAggregatedActivity() ?? 0.0
+            self.sonarLock.lock()
+            let receiver = self.sonarReceiver
+            self.sonarLock.unlock()
+            let act = receiver?.aggregator.getAggregatedActivity() ?? HypnogramEngine.missingValue
             let now = Date()
             self.analyzer.addSonarSample(timestamp: now, activity: act)
             let liveStage = self.analyzer.currentStage
@@ -286,50 +277,71 @@ class SleepTrackerService: ObservableObject {
             }
 
             let actualRate = Int(recordingFormat.sampleRate)
-            self.chirpProducer = ChirpProducer(sampleRate: actualRate)
-            self.fftSonar = FftSonarConsumer(sampleRate: actualRate)
-            self.activityAggregator = LowLevelActivityAggregator(sampleRate: actualRate)
+            let chirp = ChirpProducer(sampleRate: actualRate)
+            let receiver = SonarReceiver(sampleRate: actualRate)
+            self.sonarLock.lock()
+            self.sonarReceiver = receiver
+            self.pendingSonarSamples = 0
+            self.sonarLock.unlock()
             print("[SleepTracker] Sonar audio engine configured at \(actualRate) Hz")
 
-            inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(self.sonarAnalysisChunkSize), format: recordingFormat) { [weak self] buffer, _ in
-                guard let self, self.isTracking, let channelData = buffer.floatChannelData?[0] else { return }
-                let now = Date()
-                var shouldAnalyze = false
-                self.audioChunkLock.lock()
-                if now.timeIntervalSince(self.lastSonarEnqueueTime) >= self.minSonarInterval {
-                    self.lastSonarEnqueueTime = now
-                    shouldAnalyze = true
+            let maxPendingSamples = actualRate * 2
+            let analysisQueue = self.analysisQueue
+            inputNode.installTap(onBus: 0, bufferSize: 4096, format: recordingFormat) { [weak self] buffer, _ in
+                guard let self, let channelData = buffer.floatChannelData?[0] else { return }
+                let count = Int(buffer.frameLength)
+                guard count > 0 else { return }
+
+                self.sonarLock.lock()
+                let isCurrent = self.sonarReceiver === receiver
+                let overloaded = self.pendingSonarSamples > maxPendingSamples
+                if isCurrent && !overloaded { self.pendingSonarSamples += count }
+                self.sonarLock.unlock()
+
+                guard isCurrent else { return }
+                if overloaded {
+                    analysisQueue.async { receiver.discardPartialFrame() }
+                    return
                 }
-                self.audioChunkLock.unlock()
-                guard shouldAnalyze else { return }
-                let frames = Array(UnsafeBufferPointer(start: channelData, count: Int(buffer.frameLength)))
-                self.enqueueAudioFrames(frames)
+                let samples = Array(UnsafeBufferPointer(start: channelData, count: count))
+                analysisQueue.async { [weak self] in
+                    receiver.process(samples)
+                    guard let self else { return }
+                    self.sonarLock.lock()
+                    if self.sonarReceiver === receiver { self.pendingSonarSamples -= count }
+                    self.sonarLock.unlock()
+                }
             }
 
-            // Ultrasound chirp playback node
-            let chirpData = self.chirpProducer?.chirpData ?? []
-            var chirpIndex = 0
-            var pulseFrameIndex = 0
-            let chirpFrameCount = chirpData.count
-            let pulseCycleFrameCount = chirpFrameCount * (1 + self.sonarSilenceMultiplier)
+            let cycleData = chirp.cycleData
+            let cycleCount = cycleData.count
+            var cycleIndex = 0
+            var silentFrames = SonarReceiver.framesBeforeChirp * cycleCount
             let gain = self.sonarOutputGain
 
-            let sourceNode = AVAudioSourceNode { [weak self] (_, _, frameCount, audioBufferList) -> OSStatus in
-                guard let self, self.isTracking else { return noErr }
+            let sourceNode = AVAudioSourceNode { (_, _, frameCount, audioBufferList) -> OSStatus in
                 let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
-                for buffer in abl {
-                    if let ptr = buffer.mData?.assumingMemoryBound(to: Float.self) {
-                        for frame in 0..<Int(frameCount) {
-                            if pulseFrameIndex < chirpFrameCount && chirpFrameCount > 0 {
-                                ptr[frame] = chirpData[chirpIndex] * gain
-                                chirpIndex = (chirpIndex + 1) % chirpFrameCount
-                            } else {
-                                ptr[frame] = 0.0
-                            }
-                            pulseFrameIndex = (pulseFrameIndex + 1) % pulseCycleFrameCount
+                let frames = Int(frameCount)
+                if silentFrames > 0 {
+                    silentFrames -= frames
+                    for buffer in abl {
+                        guard let ptr = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                        for frame in 0..<frames {
+                            ptr[frame] = 0.0
                         }
                     }
+                    return noErr
                 }
+                for buffer in abl {
+                    guard let ptr = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                    var index = cycleIndex
+                    for frame in 0..<frames {
+                        ptr[frame] = cycleData[index] * gain
+                        index += 1
+                        if index == cycleCount { index = 0 }
+                    }
+                }
+                cycleIndex = (cycleIndex + frames) % cycleCount
                 return noErr
             }
             self.audioSourceNode = sourceNode
@@ -352,42 +364,6 @@ class SleepTrackerService: ObservableObject {
                 self.teardownAudioEngine()
             }
         }
-    }
-
-    private func enqueueAudioFrames(_ frames: [Float]) {
-        var shouldSchedule = false
-        audioChunkLock.lock()
-        audioChunkBuffer.append(contentsOf: frames)
-        if audioChunkBuffer.count > 96000 {
-            audioChunkBuffer.removeFirst(audioChunkBuffer.count - 96000)
-        }
-        if !isAudioDrainScheduled {
-            isAudioDrainScheduled = true
-            shouldSchedule = true
-        }
-        audioChunkLock.unlock()
-
-        if shouldSchedule {
-            analysisQueue.async { [weak self] in self?.drainAudioFrames() }
-        }
-    }
-
-    private func drainAudioFrames() {
-        audioChunkLock.lock()
-        guard audioChunkBuffer.count >= sonarAnalysisChunkSize else {
-            isAudioDrainScheduled = false
-            audioChunkLock.unlock()
-            return
-        }
-        let chunk = Array(audioChunkBuffer.prefix(sonarAnalysisChunkSize))
-        audioChunkBuffer.removeFirst(sonarAnalysisChunkSize)
-        audioChunkLock.unlock()
-
-        if let consumerRes = fftSonar?.processAndGetResult(chunk) {
-            _ = activityAggregator?.update(consumerRes.activity)
-        }
-
-        analysisQueue.async { [weak self] in self?.drainAudioFrames() }
     }
 
     // MARK: - Silent Audio (Accelerometer Background Keep-Alive)
@@ -447,6 +423,7 @@ class SleepTrackerService: ObservableObject {
         // Clean up any existing session observers before adding new ones
         if let obs = interruptionObserver { NotificationCenter.default.removeObserver(obs); interruptionObserver = nil }
         if let obs = routeChangeObserver { NotificationCenter.default.removeObserver(obs); routeChangeObserver = nil }
+        if let obs = mediaResetObserver { NotificationCenter.default.removeObserver(obs); mediaResetObserver = nil }
 
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -462,6 +439,14 @@ class SleepTrackerService: ObservableObject {
             queue: nil
         ) { [weak self] notification in
             self?.handleAudioRouteChange(notification)
+        }
+
+        mediaResetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.restartAudio()
         }
     }
 
@@ -481,9 +466,10 @@ class SleepTrackerService: ObservableObject {
         }
         audioSourceNode = nil
         audioEngine = nil
-        chirpProducer = nil
-        fftSonar = nil
-        activityAggregator = nil
+        sonarLock.lock()
+        sonarReceiver = nil
+        pendingSonarSamples = 0
+        sonarLock.unlock()
 
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -497,19 +483,20 @@ class SleepTrackerService: ObservableObject {
               let typeValue = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
 
+        print("[SleepTracker] \(Date()) audio interruption type=\(typeValue)")
         if type == .ended {
-            if let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt {
-                let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-                if options.contains(.shouldResume) {
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self, self.isTracking else { return }
-                        if self.trackingMode == .sonar {
-                            self.buildAndStartSonarEngine()
-                        } else {
-                            self.startSilentAudioEngine()
-                        }
-                    }
-                }
+            restartAudio()
+        }
+    }
+
+    private func restartAudio() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isTracking else { return }
+            print("[SleepTracker] \(Date()) restarting audio")
+            if self.trackingMode == .sonar {
+                self.buildAndStartSonarEngine()
+            } else {
+                self.startSilentAudioEngine()
             }
         }
     }
@@ -540,6 +527,7 @@ class SleepTrackerService: ObservableObject {
     private func removeLifecycleObservers() {
         if let obs = interruptionObserver { NotificationCenter.default.removeObserver(obs); interruptionObserver = nil }
         if let obs = routeChangeObserver { NotificationCenter.default.removeObserver(obs); routeChangeObserver = nil }
+        if let obs = mediaResetObserver { NotificationCenter.default.removeObserver(obs); mediaResetObserver = nil }
     }
 
     // MARK: - Stage Flushing & Awake
@@ -554,8 +542,11 @@ class SleepTrackerService: ObservableObject {
 
         analysisQueue.async {
             let stages = analyzer.computeStages(sleepStart: startDate)
+            #if DEBUG
+            DebugCapture.writeSnapshot(analyzer.debugSnapshot())
+            #endif
             DispatchQueue.main.async {
-                if let active = capturedSession {
+                if let active = capturedSession, !stages.isEmpty {
                     active.stages = stages
                     try? modelContext?.save()
                 }
@@ -563,7 +554,6 @@ class SleepTrackerService: ObservableObject {
         }
         if isTracking { scheduleBackgroundTask() }
     }
-
 
     // MARK: - Background Tasks
 

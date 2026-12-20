@@ -25,34 +25,57 @@ class IirFilter {
         self.buf2 = [Double](repeating: 0.0, count: a.count)
     }
 
-    func step(_ d: Double) -> Double {
-        if n1 > 0 {
-            for i in stride(from: n1, to: 0, by: -1) {
-                buf1[i] = buf1[i - 1]
+    func process(_ input: [Float], into output: inout [Float]) -> Double {
+        let count = input.count
+        let n1 = self.n1
+        let n2 = self.n2
+        var signalSum = 0.0
+        a.withUnsafeBufferPointer { aBuffer in
+            b.withUnsafeBufferPointer { bBuffer in
+                buf1.withUnsafeMutableBufferPointer { xBuffer in
+                    buf2.withUnsafeMutableBufferPointer { yBuffer in
+                        input.withUnsafeBufferPointer { inBuffer in
+                            output.withUnsafeMutableBufferPointer { outBuffer in
+                                let aP = aBuffer.baseAddress!
+                                let bP = bBuffer.baseAddress!
+                                let x = xBuffer.baseAddress!
+                                let y = yBuffer.baseAddress!
+                                let inP = inBuffer.baseAddress!
+                                let outP = outBuffer.baseAddress!
+                                var k = 0
+                                while k < count {
+                                    if n1 > 0 {
+                                        memmove(x + 1, x, n1 * MemoryLayout<Double>.stride)
+                                    }
+                                    x[0] = Double(inP[k])
+                                    var d2 = bP[0] * x[0]
+                                    var i = 1
+                                    while i <= n1 {
+                                        d2 += bP[i] * x[i]
+                                        i += 1
+                                    }
+                                    i = 1
+                                    while i <= n2 {
+                                        d2 -= aP[i] * y[i]
+                                        i += 1
+                                    }
+                                    if n2 > 0 {
+                                        if n2 > 1 {
+                                            memmove(y + 2, y + 1, (n2 - 1) * MemoryLayout<Double>.stride)
+                                        }
+                                        y[1] = d2
+                                    }
+                                    let value = Float(d2)
+                                    outP[k] = value
+                                    signalSum += Double(abs(value))
+                                    k += 1
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        buf1[0] = d
-
-        var d2 = b[0] * buf1[0]
-        if n1 > 0 {
-            for i in 1...n1 {
-                d2 += b[i] * buf1[i]
-            }
-        }
-
-        if n2 > 0 {
-            for i in 1...n2 {
-                d2 -= a[i] * buf2[i]
-            }
-        }
-
-        if n2 > 0 {
-            for i in stride(from: n2, to: 1, by: -1) {
-                buf2[i] = buf2[i - 1]
-            }
-            buf2[1] = d2
-        }
-
-        return d2
+        return signalSum
     }
 }

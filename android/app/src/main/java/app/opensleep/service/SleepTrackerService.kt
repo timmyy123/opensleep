@@ -20,6 +20,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -35,6 +36,7 @@ import app.opensleep.domain.sonar.LowLevelActivityAggregator
 import kotlinx.coroutines.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Foreground Service for phone-only sleep tracking.
@@ -52,6 +54,7 @@ class SleepTrackerService : Service(), SensorEventListener {
         private const val CHANNEL_ID = "sleep_tracking"
         // Sample at ~20 Hz (50,000 us) to conserve battery while capturing peak motion
         private const val SENSOR_DELAY_US = 50_000
+        private const val STATE_FILE = "tracking_state.bin"
 
         @Volatile
         var isRunning = false
@@ -71,6 +74,7 @@ class SleepTrackerService : Service(), SensorEventListener {
     private var saveScope: CoroutineScope? = null
     private var isSaving = false
     private var isTracking = false
+    private var sessionStartMs = 0L
 
     private var trackingMode: TrackingSensorMode = TrackingSensorMode.ACCELEROMETER
     private var chirpProducer: ChirpProducer? = null
@@ -105,10 +109,13 @@ class SleepTrackerService : Service(), SensorEventListener {
     }
 
     private fun startTracking() {
-        if (!isTracking) {
-            analyzer.clear()
-            isTracking = true
-        }
+        if (isTracking) return
+        isTracking = true
+        val sid = sessionId
+        sessionStartMs = runBlocking(Dispatchers.IO) {
+            sid?.let { repository.getSessionById(it)?.startTimeMs }
+        } ?: System.currentTimeMillis()
+        analyzer.start(sessionStartMs)
 
         if (!wakeLock.isHeld) {
             wakeLock.acquire(12 * 60 * 60 * 1000L) // 12h max
@@ -124,9 +131,7 @@ class SleepTrackerService : Service(), SensorEventListener {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            var foregroundTypes =
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            var foregroundTypes = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
             if (trackingMode == TrackingSensorMode.SONAR && hasMicPermission) {
                 foregroundTypes = foregroundTypes or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
@@ -145,111 +150,187 @@ class SleepTrackerService : Service(), SensorEventListener {
         }
 
         // Periodic flush of stages to DB every 30 seconds
+        restoreState()
+
         flushJob?.cancel()
         flushJob = serviceScope.launch {
-            val sid = sessionId ?: return@launch
-            val startTime = repository.getSessionById(sid)?.startTimeMs ?: System.currentTimeMillis()
+            val id = sessionId ?: return@launch
             while (isActive) {
                 delay(30 * 1000L)
-                val stages = analyzer.computeStages(startTime)
-                if (stages.isNotEmpty()) {
-                    repository.updateStages(sid, stages)
-                }
+                repository.updateStages(id, analyzer.computeStages(sessionStartMs))
+                saveState()
             }
         }
     }
 
+    private fun stateFile() = java.io.File(filesDir, STATE_FILE)
+
+    private fun restoreState() {
+        val sid = sessionId ?: return
+        try {
+            val file = stateFile()
+            if (!file.exists()) return
+            java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+                if (input.readUTF() != sid) return
+                val restored = analyzer.restoreState(input.readBytes())
+                Log.d(TAG, "Restored tracking state: $restored")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not restore tracking state: ${e.message}")
+        }
+    }
+
+    private fun saveState() {
+        val sid = sessionId ?: return
+        try {
+            val temp = java.io.File(filesDir, "$STATE_FILE.tmp")
+            java.io.DataOutputStream(temp.outputStream().buffered()).use { output ->
+                output.writeUTF(sid)
+                output.write(analyzer.saveState())
+            }
+            temp.renameTo(stateFile())
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not save tracking state: ${e.message}")
+        }
+    }
+
+    private fun openSonarRecord(): AudioRecord? {
+        for (rate in intArrayOf(48000, 44100)) {
+            val minBufSize = AudioRecord.getMinBufferSize(
+                rate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBufSize <= 0) continue
+            val record = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    rate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBufSize, 131072)
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "AudioRecord at $rate Hz failed: ${e.message}")
+                continue
+            }
+            if (record.state == AudioRecord.STATE_INITIALIZED) return record
+            record.release()
+        }
+        return null
+    }
+
     private fun startSonarTracking() {
-        val sampleRate = 44100
-        val bufferSizeSamples = 8192
+        val bufferSizeSamples = ChirpProducer.CYCLE_SAMPLES
+        analyzer.sensorMode = TrackingSensorMode.SONAR
 
-        // 1. Start Ultrasound Chirp (18 kHz -> 22 kHz)
-        val producer = ChirpProducer(sampleRate)
+        val record = openSonarRecord()
+        if (record == null) {
+            Log.e(TAG, "AudioRecord failed to initialize. Falling back to Accelerometer.")
+            startAccelerometerTracking()
+            return
+        }
+        val sampleRate = record.sampleRate
+        Log.d(TAG, "Sonar recording at $sampleRate Hz")
+
+        val producer = ChirpProducer(this, sampleRate)
         chirpProducer = producer
-        producer.play()
-
-        // 2. Setup Sonar consumer & low-level aggregator
         val fftConsumer = FftSonarConsumer(sampleRate)
         val aggregator = LowLevelActivityAggregator(sampleRate)
         lowLevelActivityAggregator = aggregator
 
-        // 3. Start AudioRecord loop
-        val minBufSize = AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-        val recordBufSize = maxOf(minBufSize, bufferSizeSamples * 2 * 4)
-
         try {
-            val record = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                recordBufSize
-            )
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
-                Log.e(TAG, "AudioRecord failed to initialize. Falling back to Accelerometer.")
-                record.release()
-                producer.stop()
-                chirpProducer = null
-                startAccelerometerTracking()
-                return
-            }
-
             audioRecord = record
             record.startRecording()
 
             sonarJob = serviceScope.launch(Dispatchers.IO) {
-                val shortBuffer = ShortArray(bufferSizeSamples)
-                val floatBuffer = FloatArray(bufferSizeSamples)
+                val previousPriority = Process.getThreadPriority(Process.myTid())
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+                try {
+                    val shortBuffer = ShortArray(bufferSizeSamples)
+                    val floatBuffer = FloatArray(bufferSizeSamples)
+                    val producerStarted = AtomicBoolean(false)
+                    var producerInitialized = false
+                    var count = 0
+                    var signalBeforeChirp = 0.0
+                    var signalAfterChirp = 0.0
 
-                while (isActive && isTracking && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    var readTotal = 0
-                    while (readTotal < bufferSizeSamples && isActive && isTracking) {
-                        val read = record.read(shortBuffer, readTotal, bufferSizeSamples - readTotal)
-                        if (read > 0) {
-                            readTotal += read
-                        } else if (read < 0) {
-                            Log.e(TAG, "AudioRecord.read returned error: $read")
-                            break
+                    while (isActive && isTracking && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        var readTotal = 0
+                        while (readTotal < bufferSizeSamples && isActive && isTracking) {
+                            val read = record.read(shortBuffer, readTotal, bufferSizeSamples - readTotal)
+                            if (read > 0) {
+                                readTotal += read
+                            } else if (read < 0) {
+                                Log.e(TAG, "AudioRecord.read returned error: $read")
+                                break
+                            }
                         }
-                    }
+                        if (readTotal != bufferSizeSamples) continue
 
-                    if (readTotal == bufferSizeSamples) {
                         for (i in 0 until bufferSizeSamples) {
-                            floatBuffer[i] = shortBuffer[i] / 32768.0f
+                            floatBuffer[i] = shortBuffer[i] / 32767.0f
                         }
                         val result = fftConsumer.processAndGetResult(floatBuffer)
+
+                        if (!producerStarted.get()) {
+                            if (producerInitialized) continue
+                            if (count < 15) {
+                                signalBeforeChirp += result.signal
+                                count++
+                            }
+                            if (count == 15) {
+                                producer.onSoundStarted = { producerStarted.set(true) }
+                                producer.play()
+                                producerInitialized = true
+                                count = 0
+                            }
+                            continue
+                        }
+                        if (count in 0 until 60) {
+                            signalAfterChirp += result.signal
+                            count++
+                        } else if (count == 60) {
+                            val before = signalBeforeChirp / 15.0
+                            val after = signalAfterChirp / 60.0
+                            Log.d(TAG, "Sonar signal before chirp $before / after $after, strength ${after / before}")
+                            count = -1
+                        }
                         aggregator.update(result.activity)
                     }
+                } finally {
+                    runCatching { Process.setThreadPriority(previousPriority) }
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error starting Sonar AudioRecord: ${e.message}", e)
+            runCatching { record.release() }
+            audioRecord = null
             producer.stop()
             chirpProducer = null
+            lowLevelActivityAggregator = null
             startAccelerometerTracking()
             return
         }
 
-        // 4. 10-second sonar epoch aggregator timer
         sonarPollJob = serviceScope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
+            var tick = 0L
             while (isActive && isTracking) {
-                delay(10_000L)
+                tick++
+                delay((startedAt + tick * SleepStageAnalyzer.EPOCH_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
                 val act = aggregator.getAggregatedActivity()
                 analyzer.addSonarSample(System.currentTimeMillis(), act)
             }
         }
 
-        // 5. Supplementary accelerometer for gross movements
         val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
             ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         accel?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 10_000_000) }
     }
 
     private fun startAccelerometerTracking() {
+        analyzer.sensorMode = TrackingSensorMode.ACCELEROMETER
         val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
             ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val maxReportLatencyUs = 10_000_000 // 10s batching latency
@@ -290,8 +371,9 @@ class SleepTrackerService : Service(), SensorEventListener {
                 if (sid != null) {
                     val session = repository.getSessionById(sid)
                     if (session != null) {
-                        val stages = analyzer.computeStages(session.startTimeMs)
+                        val stages = analyzer.computeStages(session.startTimeMs, System.currentTimeMillis())
                         repository.endSession(sid, stages)
+                        stateFile().delete()
 
                         val healthSync = app.opensleep.domain.HealthSyncManager(applicationContext)
                         if (healthSync.isAvailable() && healthSync.hasPermissions()) {
@@ -331,7 +413,6 @@ class SleepTrackerService : Service(), SensorEventListener {
         return System.currentTimeMillis() - ageMs.coerceAtLeast(0L)
     }
 
-
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -341,11 +422,8 @@ class SleepTrackerService : Service(), SensorEventListener {
                 val latch = CountDownLatch(1)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val session = repository.getSessionById(sid)
-                        if (session != null) {
-                            val stages = analyzer.computeStages(session.startTimeMs)
-                            repository.endSession(sid, stages)
-                        }
+                        repository.updateStages(sid, analyzer.computeStages(sessionStartMs))
+                        saveState()
                     } finally {
                         latch.countDown()
                     }

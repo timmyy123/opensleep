@@ -25,35 +25,16 @@ class SleepRepository(private val dao: SleepSessionDao) {
         return session
     }
 
-    private fun mergeStages(existingStages: List<SleepStage>, newStages: List<SleepStage>): List<SleepStage> {
-        if (newStages.isEmpty()) return existingStages
-        if (existingStages.isEmpty()) return newStages
-        
-        val firstNewStart = newStages.first().startMs
-        val keepStages = existingStages.filter { it.endMs <= firstNewStart }.toMutableList()
-        
-        return if (keepStages.isEmpty()) {
-            newStages
-        } else {
-            val lastKeep = keepStages.last()
-            val firstNew = newStages.first()
-            if (lastKeep.type == firstNew.type && lastKeep.endMs >= firstNew.startMs) {
-                keepStages[keepStages.lastIndex] = lastKeep.copy(endMs = firstNew.endMs)
-                keepStages.addAll(newStages.drop(1))
-            } else {
-                keepStages.addAll(newStages)
-            }
-            keepStages
-        }
-    }
-
-    suspend fun endSession(sessionId: String, stages: List<SleepStage>) {
+    suspend fun endSession(
+        sessionId: String,
+        stages: List<SleepStage>,
+        endTimeMs: Long = System.currentTimeMillis()
+    ) {
         val session = dao.getSessionById(sessionId) ?: return
-        val merged = mergeStages(session.stages(), stages)
         dao.update(
             session.copy(
-                endTimeMs = System.currentTimeMillis(),
-                stagesJson = merged.encodeToString()
+                endTimeMs = endTimeMs,
+                stagesJson = if (stages.isEmpty()) session.stagesJson else stages.encodeToString()
             )
         )
     }
@@ -61,8 +42,7 @@ class SleepRepository(private val dao: SleepSessionDao) {
     suspend fun updateStages(sessionId: String, newStages: List<SleepStage>) {
         val session = dao.getSessionById(sessionId) ?: return
         if (newStages.isEmpty()) return
-        val merged = mergeStages(session.stages(), newStages)
-        dao.update(session.copy(stagesJson = merged.encodeToString()))
+        dao.update(session.copy(stagesJson = newStages.encodeToString()))
     }
 
     suspend fun markSynced(sessionId: String) {

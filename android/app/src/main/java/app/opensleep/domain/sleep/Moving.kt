@@ -144,6 +144,17 @@ object Moving {
     }
 
     fun quantileScalable(period: Int, quantile: Float): FloatFunction {
-        return quantilePrecise(period, quantile)
+        if (period <= 1) return identity
+        return object : FloatFunction {
+            private val history = FloatRingBuffer(period)
+
+            override fun apply(value: Float): Float {
+                history.add(value)
+                val sorted = history.toArray()
+                sorted.sort()
+                val rank = Math.round(quantile * sorted.size)
+                return sorted[maxOf(rank, 1) - 1]
+            }
+        }
     }
 }

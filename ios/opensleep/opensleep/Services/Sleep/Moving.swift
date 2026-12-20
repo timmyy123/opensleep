@@ -135,6 +135,14 @@ enum Moving {
     }
 
     static func quantileScalable(period: Int, quantile: Float) -> (Float) -> Float {
-        quantilePrecise(period: period, quantile: quantile)
+        guard period > 1 else { return { $0 } }
+        let history = FloatRingBuffer(maxSize: period)
+
+        return { value in
+            history.add(value)
+            let sorted = history.toArray().sorted()
+            let rank = Int((quantile * Float(sorted.count) + 0.5).rounded(.down))
+            return sorted[Swift.max(rank, 1) - 1]
+        }
     }
 }

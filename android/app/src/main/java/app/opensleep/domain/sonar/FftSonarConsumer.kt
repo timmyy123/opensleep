@@ -22,17 +22,14 @@ class FftSonarConsumer(val sampleRate: Int) {
         // High-pass Butterworth filter at 17,000 Hz (order 18)
         val filtered = FloatArray(fArr.size)
         val filter = iirFilter
-        var signalSum = 0.0
         if (filter != null) {
             for (i in fArr.indices) {
                 val fVal = filter.step(fArr[i].toDouble()).toFloat()
                 filtered[i] = fVal
-                signalSum += abs(fVal)
             }
         } else {
             for (i in fArr.indices) {
                 filtered[i] = fArr[i]
-                signalSum += abs(fArr[i])
             }
         }
 
@@ -45,12 +42,13 @@ class FftSonarConsumer(val sampleRate: Int) {
         val binTo = (22000.0 * fArr.size / sampleRate).toInt().coerceIn(0, fArr.size / 2 - 1)
 
         val currentMags = FloatArray(binTo - binFrom + 1)
-        for (k in binFrom..binTo) {
-            // In JTransforms layout, for k in 1..(n/2-1):
-            // Re[k] is at 2*k, Im[k] is at 2*k+1
+        var bandSignal = 0.0
+        for (k in binFrom until binTo) {
             val re = fftData[2 * k]
             val im = fftData[2 * k + 1]
-            currentMags[k - binFrom] = sqrt(re * re + im * im)
+            val magnitude = sqrt(re * re + im * im)
+            bandSignal += magnitude.toDouble()
+            currentMags[k - binFrom] = magnitude
         }
 
         var activity = 0.0f
@@ -62,7 +60,7 @@ class FftSonarConsumer(val sampleRate: Int) {
         }
 
         prevMags = currentMags
-        return ConsumerResult(signalSum, activity)
+        return ConsumerResult(bandSignal, activity)
     }
 
     fun reset() {

@@ -8,6 +8,7 @@ import app.opensleep.data.local.SleepSession
 import app.opensleep.data.repository.SleepRepository
 import app.opensleep.domain.HealthSyncManager
 import app.opensleep.service.SleepTrackerService
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,13 +45,8 @@ class HomeViewModel(
         refreshHealthPermissions()
 
         viewModelScope.launch {
+            closeOrphanedSession()
             repository.getActiveSession().collectLatest { session ->
-                if (session != null && !SleepTrackerService.isRunning) {
-                    android.util.Log.d("HomeViewModel", "Orphaned active session found (Service is not running). Auto-closing session: ${session.id}")
-                    repository.endSession(session.id, session.stages())
-                    return@collectLatest
-                }
-
                 _activeSession.value = session
                 _isSleeping.value = session != null
                 if (session != null) {
@@ -74,6 +70,18 @@ class HomeViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun closeOrphanedSession() {
+        if (SleepTrackerService.isRunning) return
+        val session = repository.getActiveSession().first() ?: return
+        android.util.Log.d("HomeViewModel", "Orphaned active session found (Service is not running). Auto-closing session: ${session.id}")
+        val stages = session.stages()
+        repository.endSession(
+            session.id,
+            stages,
+            stages.maxOfOrNull { it.endMs } ?: session.startTimeMs
+        )
     }
 
     fun refreshHealthPermissions() {
