@@ -1,4 +1,4 @@
-# 🌙 OpenSleep
+# OpenSleep
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-iOS%20%7C%20Android-4f46e5?style=for-the-badge&logo=apple&logoColor=white" alt="Platform Supported" />
@@ -21,26 +21,26 @@ Unlike standard trackers that transmit your personal bio-data to remote servers,
 
 ---
 
-## 🚀 Key Pillars
+## Key Pillars
 
-### 1. 🛡️ 100% On-Device & Zero-Server Privacy
+### 1. 100% On-Device & Zero-Server Privacy
 * **Local Active Telemetry**: Ultrasonic sonar echo processing and motion actigraphy are analyzed completely on-device. Raw audio is processed in memory and never stored or transmitted.
 * **No External Servers**: Zero analytics endpoints, zero tracking SDKs, and zero database synchronization in the cloud. Your data belongs to you alone.
 * **Health Integration**: Syncs directly and securely with native system aggregates (**Apple Health** on iOS, **Google Health Connect** on Android) through highly secure local APIs.
 
-### 2. 🧠 Local Gemma 4 AI Coach
+### 2. Local Gemma 4 AI Coach
 * **Fully Offline Intelligence**: OpenSleep runs a highly optimized, localized **Gemma 4 LLM** directly on-device. No API requests, no cloud latency, and no chance of conversation leakage.
 * **Smart Sleep Analytics**: The AI coach reads your sleep patterns locally to offer customized tips for improving sleep hygiene, tracking circadian rhythm, and managing daytime sleepiness.
 * **Dynamic Chat Interface**: A gorgeous, reactive conversation dashboard supporting markdown rendering, tabular sleep summaries, and granular context window controls.
 
-### 3. 📊 High-Precision Dual-Mode Sleep Tracking
+### 3. High-Precision Dual-Mode Sleep Tracking
 * **Contactless Sonar (Active Ultrasonic)**: Uses the device speaker to emit inaudible high-frequency sound chirps (~18 kHz - 22 kHz) and records the reflected echo via the microphone. An on-device DSP pipeline (high-pass Butterworth filtering, FFT power spectrum analysis, and correlation mapping) detects respiration rates and body movement contactless from a nightstand.
 * **Mattress Actigraphy (3-Axis Motion)**: Uses low-latency accelerometer and gyroscope updates to record physical body movement when the phone is placed flat on the mattress.
 * **Scientific Sleep Staging**: Combines actigraphy and sonar activity to compute precise Deep, Light, REM, and Awake sleep stages through aligned heuristic models.
 
 ---
 
-## 🏗️ Architecture & Data Flow
+## Architecture & Data Flow
 
 Below is the design of the on-device environment showing the active tracking loops and cloud isolation:
 
@@ -93,7 +93,7 @@ graph TD
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 
 | Platform | Frontend | Local Storage | AI Engine |
 | :--- | :--- | :--- | :--- |
@@ -106,7 +106,7 @@ graph TD
 
 ---
 
-## 📬 Support & Community
+## Support & Community
 
 OpenSleep is an open-source project created and maintained for the benefit of developers and health enthusiasts alike. 
 
@@ -114,4 +114,4 @@ OpenSleep is an open-source project created and maintained for the benefit of de
 * **Support Email**: If you have any inquiries, feedback, or need assistance, feel free to reach out directly to the creator at [timmy@opensleep.tech](mailto:timmy@opensleep.tech).
 
 ---
-*OpenSleep — Your Sleep, Your Data, 100% On-Device.*
+*OpenSleep: Your Sleep, Your Data, 100% On-Device.*
