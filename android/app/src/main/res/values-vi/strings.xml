@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Không thể khôi phục giao dịch mua.</string>
     <string name="billing_loading">Đang tải thông tin từ Google Play… vui lòng thử lại.</string>
     <string name="billing_purchase_failed">Không thể hoàn tất giao dịch mua.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">Mô hình từ LLM Hub</string>
+    <string name="llmhub_models_desc">OpenSleep chỉ đọc các mô hình này. Hãy tải về hoặc xóa chúng trong LLM Hub.</string>
+    <string name="llmhub_no_models">Chưa có mô hình ngôn ngữ nào được tải về trong LLM Hub.</string>
+    <string name="llmhub_needs_update">Hãy cập nhật LLM Hub để dùng các mô hình của ứng dụng đó tại đây.</string>
+    <string name="model_load_failed">Không thể tải mô hình. Hãy thử mô hình nhỏ hơn hoặc kích thước ngữ cảnh nhỏ hơn.</string>
+    <string name="gemini_nano_download_desc">Mô hình tích hợp sẵn của Google. Android chỉ tải về một lần cho mọi ứng dụng.</string>
+    <string name="gemini_nano_ready_desc">Tích hợp sẵn · không cần tải về</string>
+    <string name="select_backend">Chọn backend</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">Số lớp GPU: %1$d</string>
+    <string name="flash_streaming_title">Truyền từ bộ nhớ trong</string>
+    <string name="flash_streaming_hint">Giúp tải các mô hình MoE lớn hơn RAM.</string>
+    <string name="npu_large_model_hint">Mô hình trên 3 GB: giảm số lớp GPU để vừa với NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">Sẵn sàng dùng từ LLM Hub</string>
+    <string name="llmhub_get">Tải LLM Hub</string>
+    <string name="llmhub_get_desc">Không bắt buộc. Các mô hình ngôn ngữ bạn tải trong LLM Hub cũng dùng được trong OpenSleep.</string>
 </resources>

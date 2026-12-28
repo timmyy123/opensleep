@@ -3,13 +3,15 @@ import SwiftData
 
 private enum CoachBackend {
     case appleIntelligence
-    case liteRt(ModelVariant)
+    /// A model file: one downloaded here, or one of LLM Hub's.
+    case local(id: String, name: String, path: String)
 }
 
 struct AIChatView: View {
     @ObservedObject var liteRt: LiteRtManager
     @ObservedObject var downloadManager: ModelDownloadManager
     @EnvironmentObject var appleCoach: AppleIntelligenceCoach
+    @EnvironmentObject var llmHub: LlmHubModels
     @Query(sort: \SleepSession.startDate, order: .reverse) private var sessions: [SleepSession]
     @Query(sort: \ChatMessage.timestamp, order: .forward) private var allMessages: [ChatMessage]
 
@@ -30,15 +32,25 @@ struct AIChatView: View {
         allMessages.filter { $0.sessionId == chatSessionId }
     }
 
-    /// Apple Intelligence when the user picked it (or has nothing downloaded), otherwise the selected Gemma model.
+    /// Apple Intelligence when the user picked it (or has nothing downloaded), otherwise the selected model.
     private var backend: CoachBackend? {
         if downloadManager.usesAppleIntelligence, appleCoach.isAvailable {
             return .appleIntelligence
         }
-        if let variant = downloadManager.activeVariant ?? ModelVariant.allCases.first(where: { downloadManager.isDownloaded($0) }) {
-            return .liteRt(variant)
+        if let id = downloadManager.activeSharedModelId, let shared = llmHub.models.first(where: { $0.id == id }) {
+            return .local(id: shared.id, name: shared.name, path: shared.path)
+        }
+        for variant in [downloadManager.activeVariant].compactMap({ $0 }) + ModelVariant.allCases {
+            if let path = downloadedPath(variant) {
+                return .local(id: variant.rawValue, name: variant.displayName, path: path)
+            }
         }
         return appleCoach.isAvailable ? .appleIntelligence : nil
+    }
+
+    /// OpenSleep's own download, or LLM Hub's of the same file.
+    private func downloadedPath(_ variant: ModelVariant) -> String? {
+        downloadManager.isDownloaded(variant) ? downloadManager.modelPath(variant) : llmHub.copy(of: variant)?.path
     }
 
     var body: some View {
@@ -82,6 +94,13 @@ struct AIChatView: View {
                                     .padding(.horizontal, 16)
                                     .id("thinking")
                                 }
+                                if case .error = liteRt.state, !isGenerating {
+                                    Text("model_load_failed")
+                                        .font(AppTextStyle.bodyMedium)
+                                        .foregroundStyle(.red)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 4)
+                                }
                                 Color.clear.frame(height: 8).id("bottom")
                             }
                             .padding(.horizontal, 12)
@@ -108,7 +127,10 @@ struct AIChatView: View {
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: liteRt.state)
         }
-        .onAppear { appleCoach.refreshAvailability() }
+        .onAppear {
+            appleCoach.refreshAvailability()
+            llmHub.refresh()
+        }
     }
 
     private var chatHeader: some View {
@@ -130,8 +152,8 @@ struct AIChatView: View {
                     if case .appleIntelligence = backend {
                         Text(verbatim: "Apple Intelligence")
                             .foregroundStyle(Color.cyanAccent)
-                    } else if liteRt.state == .ready, case .liteRt(let variant) = backend {
-                        Text(variant.displayName)
+                    } else if liteRt.state == .ready, case .local(_, let name, _) = backend {
+                        Text(name)
                             .foregroundStyle(Color.cyanAccent)
                     } else {
                         Text("no_model_loaded")
@@ -203,14 +225,17 @@ struct AIChatView: View {
             let contextSize: Int
             switch backend {
             case .appleIntelligence:
-                // Free the Gemma engine's memory while Apple's model is in use.
-                if liteRt.state != .unloaded { liteRt.unload() }
+                // Free the engine's memory while Apple's model is in use.
+                if liteRt.state != .unloaded { await liteRt.unload() }
                 contextSize = AppleIntelligenceCoach.contextSize
-            case .liteRt(let variant):
-                contextSize = downloadManager.contextWindowSizes[variant] ?? 4096
-                // No-op when this variant is already loaded; reloads after switching models.
-                await liteRt.loadModel(at: downloadManager.modelPath(variant), contextSize: contextSize)
-                if case .error = liteRt.state {
+            case .local(let id, _, let path):
+                contextSize = downloadManager.contextSize(for: id)
+                // No-op when this model is already loaded; reloads after switching models or changing its settings.
+                await liteRt.loadModel(
+                    at: path, contextSize: contextSize,
+                    gpuLayers: downloadManager.gpuLayers(for: id), flashStreaming: downloadManager.flashStreaming(for: id)
+                )
+                guard liteRt.state == .ready else {
                     isGenerating = false
                     return
                 }
@@ -249,21 +274,19 @@ struct AIChatView: View {
                 }
             }
 
-            var response = ""
-            let stream: AsyncStream<String>
             switch backend {
             case .appleIntelligence:
-                stream = appleCoach.sendMessage(history: prunedHistory, newMessage: text, systemPrompt: systemPrompt)
-            case .liteRt:
-                stream = liteRt.sendMessage(history: prunedHistory, newMessage: text, systemPrompt: systemPrompt)
-            }
-            for await chunk in stream {
-                streamingText += chunk
-                response = streamingText
+                for await chunk in appleCoach.sendMessage(history: prunedHistory, newMessage: text, systemPrompt: systemPrompt) {
+                    streamingText += chunk
+                }
+            case .local:
+                for await answer in liteRt.sendMessage(history: prunedHistory, newMessage: text, systemPrompt: systemPrompt) {
+                    streamingText = answer
+                }
             }
 
-            if !response.isEmpty {
-                let assistantMsg = ChatMessage(sessionId: chatSessionId, role: .assistant, content: response)
+            if !streamingText.isEmpty {
+                let assistantMsg = ChatMessage(sessionId: chatSessionId, role: .assistant, content: streamingText)
                 modelContext.insert(assistantMsg)
                 try? modelContext.save()
             }

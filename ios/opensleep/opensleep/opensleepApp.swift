@@ -8,6 +8,7 @@ struct opensleepApp: App {
     @StateObject private var healthKit = HealthKitManager()
     @StateObject private var liteRt = LiteRtManager()
     @StateObject private var downloadManager = ModelDownloadManager()
+    @StateObject private var llmHub = LlmHubModels()
     @StateObject private var appleCoach = AppleIntelligenceCoach()
     @StateObject private var storeKit = StoreKitManager.shared
 
@@ -36,6 +37,7 @@ struct opensleepApp: App {
                 .environmentObject(healthKit)
                 .environmentObject(liteRt)
                 .environmentObject(downloadManager)
+                .environmentObject(llmHub)
                 .environmentObject(appleCoach)
                 .environmentObject(storeKit)
                 .preferredColorScheme(.dark)
@@ -48,7 +50,6 @@ struct opensleepApp: App {
                     #if DEBUG
                     if let raw = ProcessInfo.processInfo.environment["OPENSLEEP_AUTOSTART"],
                        let mode = TrackingSensorMode(rawValue: raw) {
-                        DebugCapture.start()
                         tracker.trackingMode = mode
                         tracker.startTracking()
                     }

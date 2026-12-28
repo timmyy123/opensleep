@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject var tracker: SleepTrackerService
     @EnvironmentObject var storeKit: StoreKitManager
     @EnvironmentObject var appleCoach: AppleIntelligenceCoach
+    @EnvironmentObject var llmHub: LlmHubModels
     @ObservedObject var downloadManager: ModelDownloadManager
     @AppStorage("app_language") private var selectedLanguage = "en"
     @State private var showPrivacySheet = false
@@ -159,10 +160,30 @@ struct SettingsView: View {
                             let state = downloadManager.downloadStates[variant] ?? .idle
                             ModelDownloadCard(
                                 variant: variant,
-                                state: state,
+                                ownState: state,
+                                llmHubCopy: llmHub.copy(of: variant),
                                 downloadManager: downloadManager,
                                 onRequirePremium: { showPaywallSheet = true }
                             )
+                        }
+                    }
+
+                    // LLM Hub Models Section
+                    if !llmHub.isInstalled {
+                        LlmHubLink()
+                    } else if llmHub.models.isEmpty || !llmHub.others.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("section_llmhub_models")
+                                .font(AppTextStyle.titleLarge)
+                                .foregroundStyle(Color.indigoLight)
+
+                            Text(llmHub.models.isEmpty ? "llmhub_no_models" : "llmhub_models_desc")
+                                .font(AppTextStyle.bodySmall)
+                                .foregroundStyle(Color.textSecondary)
+
+                            ForEach(llmHub.others) { model in
+                                SharedModelCard(model: model, downloadManager: downloadManager)
+                            }
                         }
                     }
 
@@ -214,7 +235,14 @@ struct SettingsView: View {
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .onAppear { appleCoach.refreshAvailability() }
+            .onAppear {
+                appleCoach.refreshAvailability()
+                llmHub.refresh()
+            }
+            // Coming back from LLM Hub, where the user may have downloaded or deleted a model.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                llmHub.refresh()
+            }
             .sheet(isPresented: $showPrivacySheet) {
                 PrivacySheetView()
             }
@@ -357,13 +385,43 @@ struct AppleIntelligenceCard: View {
     }
 }
 
+/// The page to get LLM Hub from: a plain link, since OpenSleep needs nothing from it.
+struct LlmHubLink: View {
+    var body: some View {
+        Link(destination: LlmHubModels.storeListing) {
+            GlassCard(padding: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("llmhub_get")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Color.textPrimary)
+                        Text("llmhub_get_desc")
+                            .font(AppTextStyle.bodyMedium)
+                            .foregroundStyle(Color.textSecondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer()
+                    Image(systemName: "link")
+                        .foregroundStyle(Color.textTertiary)
+                }
+            }
+        }
+    }
+}
+
 struct ModelDownloadCard: View {
     let variant: ModelVariant
-    let state: DownloadState
+    /// The state of OpenSleep's own download.
+    let ownState: DownloadState
+    /// LLM Hub's download of the same file, which is used until OpenSleep has its own.
+    let llmHubCopy: SharedModel?
     @ObservedObject var downloadManager: ModelDownloadManager
     @EnvironmentObject var storeKit: StoreKitManager
     var onRequirePremium: () -> Void = {}
     @State private var isExpanded = false
+
+    private var fromLlmHub: Bool { llmHubCopy != nil && !ownState.hasFile }
+    private var state: DownloadState { fromLlmHub ? .done : ownState }
 
     var body: some View {
         GlassCard(padding: 16) {
@@ -450,12 +508,15 @@ struct ModelDownloadCard: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                 }
                             }
-                            Button {
-                                downloadManager.deleteModel(variant)
-                            } label: {
-                                Image(systemName: "trash.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.red)
+                            // Only LLM Hub deletes its models.
+                            if !fromLlmHub {
+                                Button {
+                                    downloadManager.deleteModel(variant, keepActive: llmHubCopy != nil)
+                                } label: {
+                                    Image(systemName: "trash.fill")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(.red)
+                                }
                             }
                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 14, weight: .bold))
@@ -517,7 +578,7 @@ struct ModelDownloadCard: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 14))
                             .foregroundStyle(Color.indigoLight)
-                        Text("ready_to_use")
+                        Text(fromLlmHub ? "llmhub_ready" : "ready_to_use")
                             .font(AppTextStyle.labelSmall)
                             .foregroundStyle(Color.indigoLight)
                     }
@@ -527,25 +588,13 @@ struct ModelDownloadCard: View {
                             .background(Color.indigoLight.opacity(0.3))
                             .padding(.vertical, 8)
                             
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("setting_context_size")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Color.indigoLight)
-                                
-                            let contextSize = downloadManager.contextWindowSizes[variant] ?? 4096
-                            Text("\(contextSize) tokens")
-                                .font(AppTextStyle.bodyMedium)
-                                .foregroundStyle(Color.textPrimary)
-
-                            Slider(
-                                value: Binding(
-                                    get: { Double(contextSize) },
-                                    set: { downloadManager.setContextWindowSize(Int($0), for: variant) }
-                                ),
-                                in: 2048...8192,
-                                step: 1024
+                        ContextSizeSetting(modelId: variant.rawValue, downloadManager: downloadManager)
+                        if variant.isGguf {
+                            GgufSettings(
+                                modelId: variant.rawValue,
+                                file: fromLlmHub ? llmHubCopy?.url : URL(fileURLWithPath: downloadManager.modelPath(variant)),
+                                downloadManager: downloadManager
                             )
-                            .tint(Color.indigoLight)
                         }
                     }
                 }
@@ -580,6 +629,166 @@ struct ModelDownloadCard: View {
             return String(format: "%.1f MB", mb)
         } else {
             return String(format: "%.1f KB", kb)
+        }
+    }
+}
+
+/// One of LLM Hub's models: it can be chosen and set up here, but only LLM Hub downloads or deletes it.
+struct SharedModelCard: View {
+    let model: SharedModel
+    @ObservedObject var downloadManager: ModelDownloadManager
+    @State private var isExpanded = false
+
+    var body: some View {
+        GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(model.name)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Color.textPrimary)
+                        Text("Size: \(String(format: "%.1f", Double(model.sizeBytes) / 1_073_741_824)) GB")
+                            .font(AppTextStyle.bodyMedium)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    Spacer()
+
+                    HStack(spacing: 12) {
+                        if downloadManager.activeSharedModelId == model.id {
+                            Text("active_model")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Color.indigoLight)
+                        } else {
+                            Button {
+                                downloadManager.activeSharedModelId = model.id
+                            } label: {
+                                Text("Select")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color.textPrimary)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(Color.indigoAccent)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                        }
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.indigoLight)
+                    }
+                }
+
+                if isExpanded {
+                    Divider()
+                        .background(Color.indigoLight.opacity(0.3))
+                        .padding(.vertical, 8)
+
+                    ContextSizeSetting(modelId: model.id, downloadManager: downloadManager)
+                    if model.isGguf {
+                        GgufSettings(modelId: model.id, file: model.url, downloadManager: downloadManager)
+                    }
+                }
+            }
+        }
+        .onTapGesture {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                isExpanded.toggle()
+            }
+        }
+    }
+}
+
+/// LLM Hub's "GPU layers" and "Flash streaming" for a GGUF model. A flash-streamed model has no layers on the GPU to set.
+struct GgufSettings: View {
+    let modelId: String
+    let file: URL?
+    @ObservedObject var downloadManager: ModelDownloadManager
+
+    private struct Header {
+        let layers: Int?
+        let isMoe: Bool
+    }
+
+    /// By path, so a card that is opened again has its settings at once.
+    private static var headers: [String: Header] = [:]
+    @State private var header: Header?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let header = header ?? file.flatMap({ Self.headers[$0.path] }) {
+                settings(header)
+            }
+        }
+        .task(id: file) {
+            guard let file, Self.headers[file.path] == nil else { return }
+            // Reading a header walks the whole vocabulary, so not on the main thread.
+            let (layers, isMoe) = await Task.detached { (GGUFLayerLimits.read(from: file), GGUFLayerLimits.isMoe(file)) }.value
+            header = Header(layers: layers, isMoe: isMoe)
+            Self.headers[file.path] = header
+        }
+    }
+
+    @ViewBuilder
+    private func settings(_ header: Header) -> some View {
+        let flashStreaming = downloadManager.flashStreaming(for: modelId)
+        if let layers = header.layers, !(header.isMoe && flashStreaming) {
+            let chosen = min(downloadManager.gpuLayers(for: modelId) ?? layers, layers)
+            Text("gpu_layers_label \(chosen)")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.indigoLight)
+            Slider(
+                value: Binding(
+                    get: { Double(chosen) },
+                    // The full position is saved as "all of them".
+                    set: { downloadManager.setGpuLayers(Int($0) < layers ? Int($0) : nil, for: modelId) }
+                ),
+                in: 0...Double(layers),
+                step: 1
+            )
+            .tint(Color.indigoLight)
+        }
+        if header.isMoe {
+            Toggle(isOn: Binding(
+                get: { flashStreaming },
+                set: { downloadManager.setFlashStreaming($0, for: modelId) }
+            )) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("flash_streaming_title")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.indigoLight)
+                    Text("flash_streaming_hint")
+                        .font(AppTextStyle.bodySmall)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            .tint(Color.indigoAccent)
+        }
+    }
+}
+
+struct ContextSizeSetting: View {
+    let modelId: String
+    @ObservedObject var downloadManager: ModelDownloadManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("setting_context_size")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.indigoLight)
+
+            let contextSize = downloadManager.contextSize(for: modelId)
+            Text("\(contextSize) tokens")
+                .font(AppTextStyle.bodyMedium)
+                .foregroundStyle(Color.textPrimary)
+
+            Slider(
+                value: Binding(
+                    get: { Double(contextSize) },
+                    set: { downloadManager.setContextSize(Int($0), for: modelId) }
+                ),
+                in: 2048...8192,
+                step: 1024
+            )
+            .tint(Color.indigoLight)
         }
     }
 }

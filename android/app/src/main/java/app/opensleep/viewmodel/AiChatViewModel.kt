@@ -7,10 +7,12 @@ import app.opensleep.data.local.ChatRole
 import app.opensleep.data.local.SleepSession
 import app.opensleep.data.repository.ChatRepository
 import app.opensleep.data.repository.SleepRepository
-import app.opensleep.domain.LiteRtManager
+import app.opensleep.domain.ChatEngine
+import app.opensleep.domain.ChatModel
 import app.opensleep.domain.LiteRtState
 import app.opensleep.domain.ModelDownloadManager
 import app.opensleep.domain.ModelVariant
+import app.opensleep.domain.ReplyFilter
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -20,7 +22,7 @@ import java.util.concurrent.TimeUnit
 class AiChatViewModel(
     private val chatRepository: ChatRepository,
     private val sleepRepository: SleepRepository,
-    private val liteRtManager: LiteRtManager,
+    private val chatEngine: ChatEngine,
     private val downloadManager: ModelDownloadManager
 ) : ViewModel() {
 
@@ -38,7 +40,11 @@ class AiChatViewModel(
     private val _streamingText = MutableStateFlow("")
     val streamingText: StateFlow<String> = _streamingText.asStateFlow()
 
-    val selectedVariant: StateFlow<ModelVariant?> = downloadManager.activeVariant
+    val activeModel: StateFlow<ChatModel?> = downloadManager.activeModel
+
+    /** The last message got no answer because its model did not load. */
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
 
     fun isModelDownloaded(variant: ModelVariant) = downloadManager.isModelDownloaded(variant)
 
@@ -52,22 +58,24 @@ class AiChatViewModel(
 
     fun sendMessage(text: String) {
         if (text.isBlank() || _isGenerating.value) return
-        val variant = selectedVariant.value ?: ModelVariant.entries.firstOrNull { downloadManager.isModelDownloaded(it) } ?: return
-
+        _isGenerating.value = true
         viewModelScope.launch {
+            val model = activeModel.value ?: chatEngine.defaultModel()
+            if (model == null) {
+                _isGenerating.value = false
+                return@launch
+            }
             // Save user message immediately so it shows up in UI
             chatRepository.addMessage(chatSessionId, ChatRole.USER, text)
 
-            _isGenerating.value = true
             _streamingText.value = ""
+            _loadFailed.value = false
 
-            if (!liteRtManager.isLoaded()) {
+            if (!chatEngine.isLoaded(model)) {
                 _modelState.value = LiteRtState.Loading
-                val modelPath = downloadManager.getModelPath(variant)
-                val contextWindowSize = downloadManager.contextWindowSizes.value[variant] ?: 4096
-                val useGpu = downloadManager.useGpu.value
-                _modelState.value = liteRtManager.loadModel(modelPath, contextWindowSize, useGpu)
+                _modelState.value = chatEngine.load(model)
                 if (_modelState.value is LiteRtState.Error) {
+                    _loadFailed.value = true
                     _isGenerating.value = false
                     return@launch
                 }
@@ -77,7 +85,7 @@ class AiChatViewModel(
             val systemPrompt = buildSystemPrompt()
 
             // Build conversation history for context respecting selected context size & response headroom
-            val contextSize = downloadManager.contextWindowSizes.value[variant] ?: 4096
+            val contextSize = downloadManager.contextSize(model)
             val headroom = maxOf(512, contextSize / 4)
             val maxInputTokens = contextSize - headroom
 
@@ -114,16 +122,14 @@ class AiChatViewModel(
                 }
             }
 
-            val sb = StringBuilder()
-            liteRtManager.sendMessage(prunedHistory, text, systemPrompt)
-                .catch { e -> _streamingText.value = "[Error: ${e.message}]" }
-                .collect { chunk ->
-                    sb.append(chunk)
-                    _streamingText.value = sb.toString()
-                }
+            val reply = ReplyFilter()
+            var error: String? = null
+            chatEngine.reply(prunedHistory, text, systemPrompt)
+                .catch { e -> error = "[Error: ${e.message}]" }
+                .collect { chunk -> _streamingText.value = reply.add(chunk) }
 
             // Save full assistant response
-            val fullResponse = _streamingText.value
+            val fullResponse = error ?: reply.finish()
             if (fullResponse.isNotBlank()) {
                 chatRepository.addMessage(chatSessionId, ChatRole.ASSISTANT, fullResponse)
             }

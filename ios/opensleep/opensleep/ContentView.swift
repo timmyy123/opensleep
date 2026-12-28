@@ -36,6 +36,10 @@ struct ContentView: View {
                     Label("menu_settings", systemImage: "gearshape.fill")
                 }
         }
+        // A model takes gigabytes of memory, which would get a night's tracking killed.
+        .onChange(of: tracker.isTracking) { _, isTracking in
+            if isTracking { Task { await liteRt.unload() } }
+        }
         .tint(Color.indigoAccent)
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarBackgroundVisibility(.visible, for: .tabBar)

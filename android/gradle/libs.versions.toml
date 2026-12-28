@@ -14,7 +14,9 @@ espressoCore = "3.6.1"
 room = "2.7.1"
 healthConnect = "1.1.0"
 coroutines = "1.10.2"
-litertlm = "0.19.0"
+litertlm = "0.21.0"
+litertNpu = "2.5.0"
+genai = "1.0.0-beta5"
 serialization = "1.8.1"
 navigationCompose = "2.10.1"
 accompanistPermissions = "0.37.3"
@@ -50,6 +52,11 @@ health-connect = { group = "androidx.health.connect", name = "connect-client", v
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 # LiteRT-LM
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+litert-npu-mediatek = { group = "com.google.ai.edge.litert", name = "litert-npu-runtime-mediatek", version.ref = "litertNpu" }
+litert-npu-google-tensor = { group = "com.google.ai.edge.litert", name = "litert-npu-runtime-google-tensor", version.ref = "litertNpu" }
+# Gemini Nano (ML Kit GenAI, AICore)
+mlkit-genai-common = { group = "com.google.mlkit", name = "genai-common", version.ref = "genai" }
+mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "genai" }
 # Serialization
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 # DataStore

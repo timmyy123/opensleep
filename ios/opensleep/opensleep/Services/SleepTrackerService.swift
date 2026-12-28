@@ -88,6 +88,10 @@ class SleepTrackerService: ObservableObject {
 
     @MainActor
     func startTracking() {
+        #if DEBUG
+        // Here and not at launch, so a night started from the app's icon is logged too.
+        DebugCapture.start()
+        #endif
         print("[SleepTracker] startTracking() called. mode=\(trackingMode), isTracking=\(isTracking)")
         guard !isTracking else { return }
 

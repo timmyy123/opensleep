@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		154E648A31138F2682763DB6 /* LiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = 2A9E4C1D1E1EBC2842514F22 /* LiteRTLM */; };
 		CD388754CCA5EA11D27D8B42 /* LiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = C8136270E0EFF6933486C03A /* LiteRTLM */; };
+		5C1E70A1B2D34F60914A7E03 /* LlamaCppBinary in Frameworks */ = {isa = PBXBuildFile; productRef = 5C1E70A1B2D34F60914A7E02 /* LlamaCppBinary */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +31,7 @@
 			files = (
 				154E648A31138F2682763DB6 /* LiteRTLM in Frameworks */,
 				CD388754CCA5EA11D27D8B42 /* LiteRTLM in Frameworks */,
+				5C1E70A1B2D34F60914A7E03 /* LlamaCppBinary in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -73,6 +75,7 @@
 			name = opensleep;
 			packageProductDependencies = (
 				C8136270E0EFF6933486C03A /* LiteRTLM */,
+				5C1E70A1B2D34F60914A7E02 /* LlamaCppBinary */,
 			);
 			productName = opensleep;
 			productReference = 240EF6222FCB0FDB0003B07B /* opensleep.app */;
@@ -125,6 +128,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				78F1026D94404CC69B3F8BDB /* XCLocalSwiftPackageReference "LocalPackages/LiteRT-LM" */,
+				5C1E70A1B2D34F60914A7E01 /* XCLocalSwiftPackageReference "LocalPackages/llama-b13708" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 240EF6232FCB0FDB0003B07B /* Products */;
@@ -390,6 +394,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "LocalPackages/LiteRT-LM";
 		};
+		5C1E70A1B2D34F60914A7E01 /* XCLocalSwiftPackageReference "LocalPackages/llama-b13708" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "LocalPackages/llama-b13708";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -413,6 +421,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 78F1026D94404CC69B3F8BDB /* XCLocalSwiftPackageReference "LocalPackages/LiteRT-LM" */;
 			productName = LiteRTLM;
+		};
+		5C1E70A1B2D34F60914A7E02 /* LlamaCppBinary */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C1E70A1B2D34F60914A7E01 /* XCLocalSwiftPackageReference "LocalPackages/llama-b13708" */;
+			productName = LlamaCppBinary;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

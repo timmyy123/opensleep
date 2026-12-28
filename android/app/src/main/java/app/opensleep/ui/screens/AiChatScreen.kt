@@ -36,7 +36,6 @@ import app.opensleep.R
 import app.opensleep.data.local.ChatMessage
 import app.opensleep.data.local.ChatRole
 import app.opensleep.domain.LiteRtState
-import app.opensleep.domain.ModelVariant
 import app.opensleep.ui.components.GlassCard
 import app.opensleep.ui.theme.*
 import app.opensleep.viewmodel.AiChatViewModel
@@ -49,7 +48,8 @@ fun AiChatScreen(viewModel: AiChatViewModel, onNavigateToSettings: () -> Unit) {
     val modelState by viewModel.modelState.collectAsState()
     val isGenerating by viewModel.isGenerating.collectAsState()
     val streamingText by viewModel.streamingText.collectAsState()
-    val selectedVariant by viewModel.selectedVariant.collectAsState()
+    val activeModel by viewModel.activeModel.collectAsState()
+    val loadFailed by viewModel.loadFailed.collectAsState()
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -97,7 +97,7 @@ fun AiChatScreen(viewModel: AiChatViewModel, onNavigateToSettings: () -> Unit) {
                     )
                 )
                 Text(
-                    selectedVariant?.displayName ?: stringResource(R.string.no_model_loaded),
+                    activeModel?.displayName ?: stringResource(R.string.no_model_loaded),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (modelState is LiteRtState.Ready) CyanAccent else TextSecondary
                 )
@@ -153,6 +153,16 @@ fun AiChatScreen(viewModel: AiChatViewModel, onNavigateToSettings: () -> Unit) {
                             color = TextSecondary
                         )
                     }
+                }
+            }
+            if (loadFailed) {
+                item {
+                    Text(
+                        text = stringResource(R.string.model_load_failed),
+                        modifier = Modifier.padding(4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
             item { Spacer(Modifier.height(8.dp)) }

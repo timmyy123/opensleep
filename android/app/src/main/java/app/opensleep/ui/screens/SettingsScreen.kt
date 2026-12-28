@@ -17,13 +17,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.opensleep.R
+import app.opensleep.domain.BackendSettings
+import app.opensleep.domain.ChatModel
 import app.opensleep.domain.DownloadStatus
+import app.opensleep.domain.GeminiNanoModel
+import app.opensleep.domain.LlmHubModels
+import app.opensleep.domain.LlmHubState
+import app.opensleep.domain.ModelBackend
+import app.opensleep.domain.ModelDownloadManager
 import app.opensleep.domain.ModelVariant
 import app.opensleep.ui.components.GlassCard
 import app.opensleep.ui.theme.*
 import app.opensleep.viewmodel.BillingViewModel
 import app.opensleep.viewmodel.SettingsViewModel
+import com.llmhub.llmhub.data.LLMModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,7 +43,15 @@ fun SettingsScreen(
     val isPremium by billingVm.isPremium.collectAsState()
     var showPaywallDialog by remember { mutableStateOf(false) }
     val downloadStatus by viewModel.downloadStatus.collectAsState()
-    val activeVariant by viewModel.activeVariant.collectAsState()
+    val activeModel by viewModel.activeModel.collectAsState()
+    val geminiNanoStatus by viewModel.geminiNanoStatus.collectAsState()
+    val llmHubState by viewModel.llmHubState.collectAsState()
+
+    // The user may come back from downloading or deleting a model in LLM Hub.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshModels()
+        onPauseOrDispose { }
+    }
     val currentLanguage by viewModel.currentLanguage.collectAsState()
 
     val languages = listOf(
@@ -314,17 +331,22 @@ fun SettingsScreen(
         )
 
         val contextWindowSizes by viewModel.contextWindowSizes.collectAsState()
+        val backendSettings by viewModel.backendSettings.collectAsState()
+        val hub = llmHubState
 
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            ModelVariant.entries.forEach { variant ->
+            ModelVariant.entries.filter { it.runsHere }.forEach { variant ->
                 val status = downloadStatus[variant] ?: DownloadStatus(DownloadStatus.State.IDLE)
-                val contextSize = contextWindowSizes[variant] ?: 4096
+                val model = ChatModel.Downloaded(variant)
+                val contextSize = contextWindowSizes[model.key] ?: ModelDownloadManager.DEFAULT_CONTEXT_SIZE
                 ModelDownloadCard(
                     variant = variant,
                     status = status,
+                    inLlmHub = (hub as? LlmHubState.Ready)?.copyOf(variant) != null,
                     contextWindowSize = contextSize,
-                    isActive = activeVariant == variant,
-                    onSelect = { viewModel.setActiveVariant(variant) },
+                    settings = backendSettings[model.key] ?: BackendSettings(),
+                    isActive = activeModel == model,
+                    onSelect = { viewModel.setActiveModel(model) },
                     onDownload = {
                         if (isPremium) {
                             viewModel.downloadModel(variant)
@@ -335,8 +357,62 @@ fun SettingsScreen(
                     onPause = { viewModel.pauseDownload(variant) },
                     onCancel = { viewModel.cancelDownload(variant) },
                     onDelete = { viewModel.deleteModel(variant) },
-                    onContextWindowSizeChange = { viewModel.setContextWindowSize(variant, it) }
+                    onContextWindowSizeChange = { viewModel.setContextWindowSize(model, it) },
+                    onSettingsChange = { viewModel.setBackendSettings(model, it) }
                 )
+            }
+            if (geminiNanoStatus != GeminiNanoModel.Status.UNSUPPORTED) {
+                GeminiNanoCard(
+                    status = geminiNanoStatus,
+                    isActive = activeModel == ChatModel.Nano,
+                    onSelect = { viewModel.setActiveModel(ChatModel.Nano) },
+                    onDownload = { if (isPremium) viewModel.downloadGeminiNano() else showPaywallDialog = true }
+                )
+            }
+        }
+
+        // LLM Hub's models, when LLM Hub is on this phone
+        val hubModels = (hub as? LlmHubState.Ready)?.others.orEmpty()
+        val onlyOwn = hub is LlmHubState.Ready && hub.models.isNotEmpty() && hubModels.isEmpty()
+        if (hub == LlmHubState.Missing) {
+            if (LlmHubModels.STORE_LISTING_PUBLIC) {
+                Spacer(Modifier.height(16.dp))
+                LlmHubLink()
+            }
+        } else if (hub != LlmHubState.Unavailable && !onlyOwn) {
+            Spacer(Modifier.height(32.dp))
+            Text(
+                text = stringResource(R.string.section_llmhub_models),
+                style = MaterialTheme.typography.titleMedium,
+                color = IndigoLight
+            )
+            Text(
+                text = stringResource(
+                    when {
+                        hub !is LlmHubState.Ready -> R.string.llmhub_needs_update
+                        hub.models.isEmpty() -> R.string.llmhub_no_models
+                        else -> R.string.llmhub_models_desc
+                    }
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            )
+            if (hubModels.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    hubModels.forEach { shared ->
+                        val model = ChatModel.Shared(shared.name)
+                        SharedModelCard(
+                            model = shared,
+                            contextWindowSize = contextWindowSizes[model.key] ?: ModelDownloadManager.DEFAULT_CONTEXT_SIZE,
+                            settings = backendSettings[model.key] ?: BackendSettings(),
+                            isActive = activeModel == model,
+                            onSelect = { viewModel.setActiveModel(model) },
+                            onContextWindowSizeChange = { viewModel.setContextWindowSize(model, it) },
+                            onSettingsChange = { viewModel.setBackendSettings(model, it) }
+                        )
+                    }
+                }
             }
         }
 
@@ -443,25 +519,31 @@ fun SettingsScreen(
 
 
 
+/** One of OpenSleep's own models. [inLlmHub]: LLM Hub has the same file, which is used until OpenSleep has its own. */
 @Composable
 fun ModelDownloadCard(
     variant: ModelVariant,
     status: DownloadStatus,
+    inLlmHub: Boolean,
     contextWindowSize: Int,
+    settings: BackendSettings,
     isActive: Boolean,
     onSelect: () -> Unit,
     onDownload: () -> Unit,
     onPause: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
-    onContextWindowSizeChange: (Int) -> Unit
+    onContextWindowSizeChange: (Int) -> Unit,
+    onSettingsChange: (BackendSettings) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    
+    val fromLlmHub = inLlmHub && (status.state == DownloadStatus.State.IDLE || status.state == DownloadStatus.State.FAILED)
+    val state = if (fromLlmHub) DownloadStatus.State.DONE else status.state
+
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = status.state == DownloadStatus.State.DONE) { expanded = !expanded }
+            .clickable(enabled = state == DownloadStatus.State.DONE) { expanded = !expanded }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -485,7 +567,7 @@ fun ModelDownloadCard(
                 Spacer(Modifier.width(8.dp))
 
                 // Actions based on state
-                when (status.state) {
+                when (state) {
                     DownloadStatus.State.IDLE -> {
                         Button(
                             onClick = onDownload,
@@ -516,18 +598,12 @@ fun ModelDownloadCard(
                     }
                     DownloadStatus.State.DONE -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (isActive) {
-                                Text(stringResource(R.string.active_model), color = IndigoLight, style = MaterialTheme.typography.labelLarge)
-                            } else {
-                                Button(
-                                    onClick = onSelect,
-                                    colors = ButtonDefaults.buttonColors(containerColor = IndigoAccent)
-                                ) {
-                                    Text(stringResource(R.string.select), color = TextPrimary)
+                            SelectModelButton(isActive, onSelect)
+                            // Only LLM Hub deletes its models.
+                            if (!fromLlmHub) {
+                                IconButton(onClick = onDelete) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete), tint = Color.Red)
                                 }
-                            }
-                            IconButton(onClick = onDelete) {
-                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete), tint = Color.Red)
                             }
                             Icon(
                                 imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -548,7 +624,7 @@ fun ModelDownloadCard(
             }
 
             // Realtime metrics progress details
-            if (status.state == DownloadStatus.State.DOWNLOADING || status.state == DownloadStatus.State.PAUSED) {
+            if (state == DownloadStatus.State.DOWNLOADING || state == DownloadStatus.State.PAUSED) {
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
                     progress = { status.progress },
@@ -577,7 +653,7 @@ fun ModelDownloadCard(
                         color = if (status.state == DownloadStatus.State.DOWNLOADING) IndigoLight else TextSecondary
                     )
                 }
-            } else if (status.state == DownloadStatus.State.DONE) {
+            } else if (state == DownloadStatus.State.DONE) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -588,45 +664,289 @@ fun ModelDownloadCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = stringResource(R.string.ready_to_use),
+                        text = stringResource(if (fromLlmHub) R.string.llmhub_ready else R.string.ready_to_use),
                         style = MaterialTheme.typography.bodySmall,
                         color = IndigoLight
                     )
                 }
                 
                 if (expanded) {
-                    Spacer(Modifier.height(16.dp))
-                    Divider(color = IndigoLight.copy(alpha = 0.2f))
-                    Spacer(Modifier.height(16.dp))
-                    
-                    Text(
-                        text = stringResource(R.string.setting_context_size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = IndigoLight
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.tokens_count, contextWindowSize),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
-                        )
+                    if (variant.isGguf) {
+                        // Only what the model offers matters here, not where its file is.
+                        val model = remember(variant) { variant.ggufModel(path = "") }
+                        if (BackendSettings.backendsOf(model, settings.flashStreaming).size > 1) {
+                            BackendOptions(model, contextWindowSize, settings, onSettingsChange)
+                        }
                     }
-                    Slider(
-                        value = contextWindowSize.toFloat(),
-                        onValueChange = { onContextWindowSizeChange(it.toInt()) },
-                        valueRange = 2048f..8192f,
-                        steps = ((8192 - 2048) / 1024) - 1,
-                        colors = SliderDefaults.colors(
-                            thumbColor = IndigoLight,
-                            activeTrackColor = IndigoAccent,
-                            inactiveTrackColor = SurfaceVariant
-                        )
+                    ContextSizeSlider(contextWindowSize, 8192, onContextWindowSizeChange)
+                }
+            }
+        }
+    }
+}
+
+/** The context size setting inside an opened model card, up to [limit] tokens. */
+@Composable
+private fun ContextSizeSlider(contextWindowSize: Int, limit: Int, onChange: (Int) -> Unit) {
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider(color = IndigoLight.copy(alpha = 0.2f))
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = stringResource(R.string.setting_context_size),
+        style = MaterialTheme.typography.titleSmall,
+        color = IndigoLight
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = stringResource(R.string.tokens_count, contextWindowSize.coerceAtMost(limit)),
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextPrimary
+    )
+    Slider(
+        value = contextWindowSize.coerceAtMost(limit).toFloat(),
+        onValueChange = { onChange(it.toInt()) },
+        valueRange = 2048f..limit.toFloat(),
+        steps = ((limit - 2048) / 1024 - 1).coerceAtLeast(0),
+        colors = SliderDefaults.colors(
+            thumbColor = IndigoLight,
+            activeTrackColor = IndigoAccent,
+            inactiveTrackColor = SurfaceVariant
+        )
+    )
+}
+
+/** "Active", or the button that makes a model the active one. */
+@Composable
+private fun SelectModelButton(isActive: Boolean, onSelect: () -> Unit) {
+    if (isActive) {
+        Text(stringResource(R.string.active_model), color = IndigoLight, style = MaterialTheme.typography.labelLarge)
+    } else {
+        Button(onClick = onSelect, colors = ButtonDefaults.buttonColors(containerColor = IndigoAccent)) {
+            Text(stringResource(R.string.select), color = TextPrimary)
+        }
+    }
+}
+
+/** The page to get LLM Hub from: a plain link, since OpenSleep needs nothing from it. */
+@Composable
+private fun LlmHubLink() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                val listing = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(LlmHubModels.STORE_LISTING))
+                try {
+                    context.startActivity(android.content.Intent(listing).setPackage("com.android.vending"))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    // A phone without Google Play opens the page in the browser.
+                    runCatching { context.startActivity(listing) }
+                }
+            }
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.llmhub_get),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+                Text(
+                    text = stringResource(R.string.llmhub_get_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextTertiary)
+        }
+    }
+}
+
+/** LLM Hub's backend choice, "GPU layers" and "Flash streaming", for its models and OpenSleep's own GGUF. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackendOptions(model: LLMModel, contextWindowSize: Int, settings: BackendSettings, onChange: (BackendSettings) -> Unit) {
+    val backends = BackendSettings.backendsOf(model, settings.flashStreaming)
+    val backend = settings.backendFor(model)
+
+    @Composable
+    fun name(backend: ModelBackend) = stringResource(
+        when (backend) {
+            ModelBackend.CPU -> R.string.backend_cpu
+            ModelBackend.GPU -> R.string.backend_gpu
+            ModelBackend.NPU -> R.string.backend_npu
+        }
+    )
+
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider(color = IndigoLight.copy(alpha = 0.2f))
+    if (backends.size > 1) {
+        var open by remember { mutableStateOf(false) }
+        Spacer(Modifier.height(16.dp))
+        ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = name(backend),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.select_backend)) },
+                supportingText = if (backend == ModelBackend.NPU) {
+                    { Text(stringResource(R.string.npu_large_model_hint), color = TextSecondary) }
+                } else null,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(
+                    unfocusedBorderColor = IndigoLight.copy(alpha = 0.5f),
+                    focusedBorderColor = IndigoLight,
+                    unfocusedTextColor = TextPrimary,
+                    focusedTextColor = TextPrimary,
+                    unfocusedLabelColor = IndigoLight,
+                    focusedLabelColor = IndigoLight,
+                    unfocusedTrailingIconColor = IndigoLight,
+                    focusedTrailingIconColor = IndigoLight
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().menuAnchor()
+            )
+            ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                backends.forEach { choice ->
+                    DropdownMenuItem(
+                        text = { Text(name(choice)) },
+                        onClick = {
+                            onChange(settings.copy(backend = choice))
+                            open = false
+                        }
                     )
+                }
+            }
+        }
+    }
+    val maxLayers = BackendSettings.maxGpuLayers(model, backend, settings.flashStreaming, contextWindowSize)
+    if (maxLayers > 0) {
+        val layers = (settings.gpuLayers ?: maxLayers).coerceAtMost(maxLayers)
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.gpu_layers_label, layers), style = MaterialTheme.typography.titleSmall, color = IndigoLight)
+        Slider(
+            value = layers.toFloat(),
+            // The full position stays "as many as fit", also with another context size or backend.
+            onValueChange = { value -> onChange(settings.copy(gpuLayers = value.toInt().takeIf { it < maxLayers })) },
+            valueRange = 0f..maxLayers.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = IndigoLight,
+                activeTrackColor = IndigoAccent,
+                inactiveTrackColor = SurfaceVariant
+            )
+        )
+    }
+    if (model.isMoe) {
+        Spacer(Modifier.height(16.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.flash_streaming_title), style = MaterialTheme.typography.titleSmall, color = IndigoLight)
+                Text(stringResource(R.string.flash_streaming_hint), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
+            Switch(
+                checked = settings.flashStreaming,
+                onCheckedChange = { onChange(settings.copy(flashStreaming = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = IndigoAccent,
+                    uncheckedThumbColor = TextSecondary,
+                    uncheckedTrackColor = SurfaceVariant
+                )
+            )
+        }
+    }
+}
+
+/** A model of LLM Hub's: select it and set how it runs here; downloading and deleting it is LLM Hub's. */
+@Composable
+private fun SharedModelCard(
+    model: LLMModel,
+    contextWindowSize: Int,
+    settings: BackendSettings,
+    isActive: Boolean,
+    onSelect: () -> Unit,
+    onContextWindowSizeChange: (Int) -> Unit,
+    onSettingsChange: (BackendSettings) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val contextLimit = model.contextWindowSize.coerceAtMost(8192)
+    // An NPU build has its context size built in.
+    val hasContextSetting = !model.npu && contextLimit > 2048
+    val hasBackendOptions = model.isMoe || BackendSettings.backendsOf(model, settings.flashStreaming).size > 1
+    val hasSettings = hasContextSetting || hasBackendOptions
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = hasSettings) { expanded = !expanded }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = model.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.model_size, "%.1f".format(model.sizeBytes / 1e9)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                SelectModelButton(isActive, onSelect)
+                if (hasSettings) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = IndigoLight
+                    )
+                }
+            }
+            if (expanded && hasBackendOptions) {
+                BackendOptions(model, contextWindowSize.coerceAtMost(contextLimit), settings, onSettingsChange)
+            }
+            if (expanded && hasContextSetting) {
+                ContextSizeSlider(contextWindowSize, contextLimit, onContextWindowSizeChange)
+            }
+        }
+    }
+}
+
+/** Gemini Nano, where the phone has it. The system downloads it and keeps it for every app. */
+@Composable
+private fun GeminiNanoCard(
+    status: GeminiNanoModel.Status,
+    isActive: Boolean,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit
+) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = ChatModel.Nano.displayName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+                Text(
+                    text = stringResource(
+                        if (status == GeminiNanoModel.Status.READY) R.string.gemini_nano_ready_desc else R.string.gemini_nano_download_desc
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            when (status) {
+                GeminiNanoModel.Status.READY -> SelectModelButton(isActive, onSelect)
+                GeminiNanoModel.Status.DOWNLOADING ->
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = IndigoLight, strokeWidth = 2.dp)
+                else -> Button(onClick = onDownload, colors = ButtonDefaults.buttonColors(containerColor = IndigoAccent)) {
+                    Text(stringResource(R.string.download_model), color = TextPrimary)
                 }
             }
         }

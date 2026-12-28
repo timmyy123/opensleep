@@ -19,3 +19,15 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Native code finds these by name.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-keep class com.llmhub.llmhub.inference.LlamaCpp* { *; }
+-keep class app.opensleep.domain.SharedModelFiles { *; }
+-keep class com.google.ai.edge.litertlm.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }
+-dontwarn com.google.ai.edge.**
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

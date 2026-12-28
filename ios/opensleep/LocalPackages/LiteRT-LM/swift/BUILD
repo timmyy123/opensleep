@@ -22,28 +22,42 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 
 package(default_visibility = ["//visibility:public"])
 
+LITERT_LM_SWIFT_SRCS = [
+    "Benchmark.swift",
+    "Config.swift",
+    "Conversation.swift",
+    "EmbeddingEngine.swift",
+    "EmbeddingEngineConfig.swift",
+    "Engine.swift",
+    "ExecutorStats.swift",
+    "ExperimentalFlags.swift",
+    "LiteRTLMError.swift",
+    "Message.swift",
+    "ModelInfo.swift",
+    "ModelSync.swift",
+    "ResponseFormat.swift",
+    "Session.swift",
+    "Tool.swift",
+    "ToolChoice.swift",
+    "ToolManager.swift",
+]
+
+# The sources of the Swift API, e.g. to package them with the CLiteRTLM xcframework as a SwiftPM
+# package.
+filegroup(
+    name = "LiteRT_LM_Swift_srcs",
+    srcs = LITERT_LM_SWIFT_SRCS,
+)
+
 # Swift API for LiteRT LM.
 swift_library(
     name = "LiteRT_LM_Swift",
-    srcs = [
-        "Benchmark.swift",
-        "Config.swift",
-        "Conversation.swift",
-        "EmbeddingEngine.swift",
-        "EmbeddingEngineConfig.swift",
-        "Engine.swift",
-        "ExperimentalFlags.swift",
-        "LiteRTLMError.swift",
-        "Message.swift",
-        "ModelInfo.swift",
-        "ResponseFormat.swift",
-        "Tool.swift",
-        "ToolManager.swift",
-    ],
+    srcs = LITERT_LM_SWIFT_SRCS,
     copts = ["-enable-testing"],
     features = ["-swift.enable_v6"],
     module_name = "LiteRTLM",
     deps = [
+
 
 
         "@litert//litert/cc/options:litert_cpu_options",
@@ -62,7 +76,11 @@ swift_library(
     name = "LiteRT_LM_EngineTestsLib",
     testonly = True,
     srcs = ["EngineTests.swift"],
-    copts = ["-enable-testing"],
+    # The tests that enable YNNPACK expect it to work only in builds that have it.
+    copts = ["-enable-testing"] + select({
+        "@litert//litert/build_common:litert_enable_ynnpack": ["-DLITERT_HAS_YNNPACK"],
+        "//conditions:default": [],
+    }),
     data = ["//runtime/testdata"],
     features = ["-swift.enable_v6"],
     deps = [
@@ -76,6 +94,21 @@ swift_library(
     name = "LiteRT_LM_ConversationTestsLib",
     testonly = True,
     srcs = ["ConversationTests.swift"],
+    copts = ["-enable-testing"],
+    data = ["//runtime/testdata"],
+    features = ["-swift.enable_v6"],
+    deps = [
+        ":LiteRT_LM_Swift",
+
+        "//c:engine",
+    ],
+)
+
+# Swift library containing test sources for Session.
+swift_library(
+    name = "LiteRT_LM_SessionTestsLib",
+    testonly = True,
+    srcs = ["SessionTests.swift"],
     copts = ["-enable-testing"],
     data = ["//runtime/testdata"],
     features = ["-swift.enable_v6"],
@@ -105,6 +138,7 @@ swift_library(
     testonly = True,
     srcs = ["MessageTests.swift"],
     copts = ["-enable-testing"],
+    data = ["//runtime/testdata:end_of_turn_json"],
     deps = [
         ":LiteRT_LM_Swift",
 
@@ -114,11 +148,13 @@ swift_library(
 C_LITERT_LM_PUBLIC_HDRS = [
     "//c:api_export.h",
     "//c:conversation.h",
+    "//c:decision_engine.h",
     "//c:embedding_engine.h",
     "//c:engine.h",
     "//c:error_reporter.h",
     "//c:experimental.h",
     "//c:model_info.h",
+    "//c:model_sync.h",
 ]
 
 swift_interop_hint(
@@ -148,6 +184,7 @@ apple_xcframework(
             "arm64",
         ],
     },
+    linkopts = ["-headerpad_max_install_names"],
     minimum_os_versions = {
         "ios": "15.0",
     },
@@ -163,6 +200,7 @@ macos_dylib(
     linkopts = [
         "-undefined dynamic_lookup",
         "-install_name @rpath/libCLiteRTLM_mac.dylib",
+        "-headerpad_max_install_names",
     ],
     minimum_os_version = "12.0",
     visibility = ["//visibility:public"],
@@ -187,27 +225,31 @@ genrule(
     ] + C_LITERT_LM_PUBLIC_HDRS,
     outs = ["CLiteRTLM_mac.zip"],
     cmd = """
-       mkdir -p CLiteRTLM_mac/Headers
+       mkdir -p CLiteRTLM_mac/Headers/CLiteRTLM
        # Copy the universal dylib
        cp $(execpath :CLiteRTLM_universal) CLiteRTLM_mac/libCLiteRTLM_mac.dylib
        # Copy the headers
-       cp $(execpath //c:api_export.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:conversation.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:embedding_engine.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:engine.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:error_reporter.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:experimental.h) CLiteRTLM_mac/Headers/
-       cp $(execpath //c:model_info.h) CLiteRTLM_mac/Headers/
+       cp $(execpath //c:api_export.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:conversation.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:decision_engine.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:embedding_engine.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:engine.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:error_reporter.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:experimental.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:model_info.h) CLiteRTLM_mac/Headers/CLiteRTLM/
+       cp $(execpath //c:model_sync.h) CLiteRTLM_mac/Headers/CLiteRTLM/
        # Create module map
-       cat << 'EOF' > CLiteRTLM_mac/Headers/module.modulemap
+       cat << 'EOF' > CLiteRTLM_mac/Headers/CLiteRTLM/module.modulemap
 module CLiteRTLM {
    header "api_export.h"
    header "conversation.h"
+   header "decision_engine.h"
    header "embedding_engine.h"
    header "engine.h"
    header "error_reporter.h"
    header "experimental.h"
    header "model_info.h"
+   header "model_sync.h"
    export *
 }
 EOF
@@ -223,6 +265,7 @@ ios_unit_test(
         "//runtime/testdata",
     ],
     minimum_os_version = "15.0",
+    requires_booted_simulator = True,
     # The ios_unit_test depends on the swift_library containing the test code.
     deps = [
         ":LiteRT_LM_EngineTestsLib",
@@ -242,6 +285,18 @@ ios_unit_test(
 )
 
 ios_unit_test(
+    name = "LiteRT_LM_Session_Tests",
+    data = [
+        "//runtime/testdata",
+    ],
+    minimum_os_version = "15.0",
+    # The ios_unit_test depends on the swift_library containing the test code.
+    deps = [
+        ":LiteRT_LM_SessionTestsLib",
+    ],
+)
+
+ios_unit_test(
     name = "LiteRT_LM_Tool_Tests",
     data = [
         "//runtime/testdata",
@@ -255,6 +310,7 @@ ios_unit_test(
 
 ios_unit_test(
     name = "LiteRT_LM_Message_Tests",
+    data = ["//runtime/testdata:end_of_turn_json"],
     minimum_os_version = "15.0",
     # The ios_unit_test depends on the swift_library containing the test code.
     deps = [
@@ -308,5 +364,31 @@ ios_unit_test(
     # The ios_unit_test depends on the swift_library containing the test code.
     deps = [
         ":LiteRT_LM_EmbeddingEngineTestsLib",
+    ],
+)
+
+# Swift library containing test sources for ModelSync.
+swift_library(
+    name = "LiteRT_LM_ModelSyncTestsLib",
+    testonly = True,
+    srcs = ["ModelSyncTests.swift"],
+    copts = ["-enable-testing"],
+    data = ["//runtime/testdata"],
+    deps = [
+        ":LiteRT_LM_Swift",
+
+
+    ],
+)
+
+ios_unit_test(
+    name = "LiteRT_LM_ModelSync_Tests",
+    data = [
+        "//runtime/testdata",
+    ],
+    minimum_os_version = "15.0",
+    # The ios_unit_test depends on the swift_library containing the test code.
+    deps = [
+        ":LiteRT_LM_ModelSyncTestsLib",
     ],
 )

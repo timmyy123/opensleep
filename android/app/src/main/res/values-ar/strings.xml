@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">تعذّرت استعادة المشتريات.</string>
     <string name="billing_loading">جارٍ تحميل تفاصيل Google Play… يُرجى المحاولة مرة أخرى.</string>
     <string name="billing_purchase_failed">تعذّر إتمام عملية الشراء.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">نماذج من LLM Hub</string>
+    <string name="llmhub_models_desc">يقرأ OpenSleep هذه النماذج فقط. يمكنك تنزيلها أو حذفها في LLM Hub.</string>
+    <string name="llmhub_no_models">لم يتم تنزيل أي نماذج لغوية في LLM Hub بعد.</string>
+    <string name="llmhub_needs_update">حدِّث LLM Hub لاستخدام نماذجه هنا.</string>
+    <string name="model_load_failed">تعذّر تحميل النموذج. جرّب نموذجًا أصغر أو حجم سياق أصغر.</string>
+    <string name="gemini_nano_download_desc">نموذج Google المدمج. ينزّله Android مرة واحدة لجميع التطبيقات.</string>
+    <string name="gemini_nano_ready_desc">مدمج · لا حاجة إلى التنزيل</string>
+    <string name="select_backend">اختر الواجهة الخلفية</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">طبقات GPU: %1$d</string>
+    <string name="flash_streaming_title">البث من وحدة التخزين</string>
+    <string name="flash_streaming_hint">يساعد على تشغيل نماذج MoE الأكبر من الذاكرة.</string>
+    <string name="npu_large_model_hint">للنماذج الأكبر من 3 غيغابايت: خفّض طبقات GPU حتى تتسع لها وحدة NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">جاهز للاستخدام من LLM Hub</string>
+    <string name="llmhub_get">احصل على LLM Hub</string>
+    <string name="llmhub_get_desc">اختياري. نماذج اللغة التي تنزّلها في LLM Hub تعمل أيضًا في OpenSleep.</string>
 </resources>

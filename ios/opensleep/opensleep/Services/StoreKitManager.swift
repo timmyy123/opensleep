@@ -21,11 +21,21 @@ final class StoreKitManager: ObservableObject {
     
     @AppStorage("opensleep_is_premium_lifetime") private var cachedIsPremium: Bool = false
 
+    #if DEBUG && DEBUG_PREMIUM
+    /// Premium without a purchase in a debug build made with the DEBUG_PREMIUM compilation condition.
+    private static let debugPremium = true
+    #elseif DEBUG
+    /// Premium without a purchase in a debug build started with DEBUG_PREMIUM=1, like the Android debug build's switch.
+    private static let debugPremium = ProcessInfo.processInfo.environment["DEBUG_PREMIUM"] == "1"
+    #else
+    private static let debugPremium = false
+    #endif
+
     private var transactionListenerTask: Task<Void, Never>? = nil
 
     init() {
         // Fast optimistic initial state from local cache
-        self.isPremium = cachedIsPremium
+        self.isPremium = cachedIsPremium || Self.debugPremium
 
         // Start background transaction listener for real-time StoreKit updates
         transactionListenerTask = listenForTransactions()
@@ -137,7 +147,7 @@ final class StoreKitManager: ObservableObject {
             }
         }
 
-        self.isPremium = hasLifetimeAccess
+        self.isPremium = hasLifetimeAccess || Self.debugPremium
         self.cachedIsPremium = hasLifetimeAccess
     }
     

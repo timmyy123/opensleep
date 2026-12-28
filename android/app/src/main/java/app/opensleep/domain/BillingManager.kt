@@ -3,6 +3,7 @@ package app.opensleep.domain
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import app.opensleep.BuildConfig
 import app.opensleep.R
 import com.android.billingclient.api.*
 import kotlinx.coroutines.*
@@ -27,7 +28,7 @@ class BillingManager(
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _isPremium = MutableStateFlow(prefs.getBoolean(KEY_IS_PREMIUM, false))
+    private val _isPremium = MutableStateFlow(BuildConfig.DEBUG_PREMIUM || prefs.getBoolean(KEY_IS_PREMIUM, false))
     val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
 
     private val _productDetails = MutableStateFlow<ProductDetails?>(null)
@@ -245,7 +246,7 @@ class BillingManager(
     }
 
     private fun setPremiumStatus(isPurchased: Boolean) {
-        _isPremium.value = isPurchased
+        _isPremium.value = BuildConfig.DEBUG_PREMIUM || isPurchased
         prefs.edit().putBoolean(KEY_IS_PREMIUM, isPurchased).apply()
     }
 

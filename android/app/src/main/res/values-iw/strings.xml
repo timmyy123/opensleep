@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">שחזור הרכישות נכשל.</string>
     <string name="billing_loading">טוען פרטים מ-Google Play… יש לנסות שוב.</string>
     <string name="billing_purchase_failed">לא ניתן היה להשלים את הרכישה.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">מודלים מ-LLM Hub</string>
+    <string name="llmhub_models_desc">OpenSleep רק קוראת את המודלים האלה. אפשר להוריד או למחוק אותם ב-LLM Hub.</string>
+    <string name="llmhub_no_models">עדיין לא הורדו מודלי שפה ב-LLM Hub.</string>
+    <string name="llmhub_needs_update">יש לעדכן את LLM Hub כדי להשתמש במודלים שלה כאן.</string>
+    <string name="model_load_failed">לא ניתן היה לטעון את המודל. כדאי לנסות מודל קטן יותר או חלון הקשר קטן יותר.</string>
+    <string name="gemini_nano_download_desc">המודל המובנה של Google. מערכת Android מורידה אותו פעם אחת לכל האפליקציות.</string>
+    <string name="gemini_nano_ready_desc">מובנה · ללא צורך בהורדה</string>
+    <string name="select_backend">בחר Backend</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">שכבות GPU: %1$d</string>
+    <string name="flash_streaming_title">הזרמה מהאחסון</string>
+    <string name="flash_streaming_hint">עוזר לטעון מודלי MoE גדולים מהזיכרון.</string>
+    <string name="npu_large_model_hint">מודלים מעל 3GB: הקטינו את שכבות ה-GPU כדי שייכנסו ל-NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">מוכן לשימוש מ-LLM Hub</string>
+    <string name="llmhub_get">להורדת LLM Hub</string>
+    <string name="llmhub_get_desc">לא חובה. מודלי שפה שמורידים ב-LLM Hub פועלים גם ב-OpenSleep.</string>
 </resources>

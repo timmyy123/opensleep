@@ -37,6 +37,9 @@
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.samsung.android.health" />
+        <!-- LLM Hub, whose downloaded models the sleep coach can use -->
+        <package android:name="app.llmhub" />
+        <package android:name="app.llmhub.preview" />
     </queries>
 
     <application

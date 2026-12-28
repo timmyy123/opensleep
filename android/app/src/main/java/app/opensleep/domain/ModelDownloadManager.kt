@@ -1,6 +1,8 @@
 package app.opensleep.domain
 
 import android.content.Context
+import com.llmhub.llmhub.data.DeviceInfo
+import com.llmhub.llmhub.data.LLMModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,11 +11,14 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** The models OpenSleep downloads itself, from the same commits as LLM Hub. */
 enum class ModelVariant(
     val displayName: String,
     val fileName: String,
     val sizeGB: Float,
-    val downloadUrl: String
+    val downloadUrl: String,
+    /** The layers of a GGUF model, its output layer included. */
+    private val ggufLayers: Int = 0
 ) {
     E2B(
         displayName = "Gemma 4 E2B (~2.41 GB)",
@@ -25,8 +30,39 @@ enum class ModelVariant(
         displayName = "Gemma 4 E4B (~3.41 GB)",
         fileName = "gemma-4-E4B-it.litertlm",
         sizeGB = 3.41f,
-        downloadUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/65ce5ba80d8790d66ef11d82d7d079a06f3fef97/gemma-4-E4B-it.litertlm"
-    )
+        downloadUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/gemma-4-E4B-it.litertlm"
+    ),
+    LFM3(
+        displayName = "LFM3 1.7B Q4_0 (~0.98 GB)",
+        fileName = "LFM3-1.7B-QAD-Q4_0.gguf",
+        sizeGB = 0.98f,
+        downloadUrl = "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/b3f2ae5d73cd3c91bf40e8ba752c648aa05dffdf/LFM3-1.7B-QAD-Q4_0.gguf",
+        ggufLayers = 25
+    );
+
+    /** Runs on LLM Hub's llama.cpp; the others run on LiteRT-LM. */
+    val isGguf: Boolean get() = ggufLayers > 0
+
+    /** LLM Hub's llama.cpp is 64-bit only. */
+    val runsHere: Boolean get() = !isGguf || android.os.Process.is64Bit()
+
+    /**
+     * A GGUF model as LLM Hub describes it: what its engine reads and which backends it offers. It has no NPU layer
+     * limits, since all of LFM3 1.7B fits every NPU that LLM Hub supports, with OpenSleep's largest context too.
+     */
+    fun ggufModel(path: String): LLMModel {
+        val gpu = DeviceInfo.offersGgufGpu()
+        return LLMModel(
+            name = displayName,
+            path = path,
+            modelFormat = "gguf",
+            contextWindowSize = 262144,
+            supportsThinking = true,
+            supportsGpu = gpu,
+            layers = ggufLayers,
+            hexagon = gpu && DeviceInfo.isLlamaCppHexagonSupported(),
+        )
+    }
 }
 
 data class DownloadStatus(
@@ -41,25 +77,30 @@ data class DownloadStatus(
 
 class ModelDownloadManager(private val context: Context) {
 
+    companion object {
+        const val DEFAULT_CONTEXT_SIZE = 4096
+        private const val CONTEXT_SIZE = "context_window_size_"
+        private const val BACKEND = "backend_"
+        private const val GPU_LAYERS = "gpu_layers_"
+        private const val FLASH_STREAMING = "flash_streaming_"
+    }
+
     private val modelsDir: File
         get() = context.getExternalFilesDir(null) ?: context.filesDir
 
     private val sharedPrefs = context.getSharedPreferences("opensleep_settings", Context.MODE_PRIVATE)
 
-    private val _activeVariant = MutableStateFlow<ModelVariant?>(
-        sharedPrefs.getString("active_model_variant", null)?.let { name ->
-            ModelVariant.entries.find { it.name == name }
-        }
-    )
-    val activeVariant = _activeVariant.asStateFlow()
+    private val _activeModel = MutableStateFlow(ChatModel.fromKey(sharedPrefs.getString("active_model_variant", null)))
+    /** The model picked for the sleep coach, or null when none was picked. */
+    val activeModel = _activeModel.asStateFlow()
 
-    fun setActiveVariant(variant: ModelVariant?) {
-        if (variant != null) {
-            sharedPrefs.edit().putString("active_model_variant", variant.name).apply()
+    fun setActiveModel(model: ChatModel?) {
+        if (model != null) {
+            sharedPrefs.edit().putString("active_model_variant", model.key).apply()
         } else {
             sharedPrefs.edit().remove("active_model_variant").apply()
         }
-        _activeVariant.value = variant
+        _activeModel.value = model
     }
 
     private val _useGpu = MutableStateFlow(
@@ -72,18 +113,42 @@ class ModelDownloadManager(private val context: Context) {
         _useGpu.value = value
     }
 
-    private val _contextWindowSizes = MutableStateFlow<Map<ModelVariant, Int>>(
-        ModelVariant.entries.associateWith { variant ->
-            sharedPrefs.getInt("context_window_size_${variant.name}", 4096)
-        }
+    /** The context sizes the user has set, by [ChatModel.key]. */
+    private val _contextWindowSizes = MutableStateFlow(
+        sharedPrefs.all.mapNotNull { (key, value) ->
+            if (key.startsWith(CONTEXT_SIZE) && value is Int) key.removePrefix(CONTEXT_SIZE) to value else null
+        }.toMap()
     )
     val contextWindowSizes = _contextWindowSizes.asStateFlow()
 
-    fun setContextWindowSize(variant: ModelVariant, size: Int) {
-        sharedPrefs.edit().putInt("context_window_size_${variant.name}", size).apply()
-        _contextWindowSizes.value = _contextWindowSizes.value.toMutableMap().apply {
-            put(variant, size)
+    fun contextSize(model: ChatModel): Int = _contextWindowSizes.value[model.key] ?: DEFAULT_CONTEXT_SIZE
+
+    fun setContextWindowSize(model: ChatModel, size: Int) {
+        sharedPrefs.edit().putInt(CONTEXT_SIZE + model.key, size).apply()
+        _contextWindowSizes.value = _contextWindowSizes.value + (model.key to size)
+    }
+
+    /** The backend settings the user has changed, by [ChatModel.key]: for LLM Hub's models and OpenSleep's own GGUF. */
+    private val _backendSettings = MutableStateFlow(
+        sharedPrefs.all.keys.filter { it.startsWith(BACKEND) }.map { it.removePrefix(BACKEND) }.associateWith { key ->
+            BackendSettings(
+                backend = ModelBackend.entries.find { it.name == sharedPrefs.getString(BACKEND + key, null) } ?: ModelBackend.CPU,
+                gpuLayers = sharedPrefs.getInt(GPU_LAYERS + key, -1).takeIf { it >= 0 },
+                flashStreaming = sharedPrefs.getBoolean(FLASH_STREAMING + key, true),
+            )
         }
+    )
+    val backendSettings = _backendSettings.asStateFlow()
+
+    fun backendSettings(model: ChatModel): BackendSettings = _backendSettings.value[model.key] ?: BackendSettings()
+
+    fun setBackendSettings(model: ChatModel, settings: BackendSettings) {
+        sharedPrefs.edit()
+            .putString(BACKEND + model.key, settings.backend.name)
+            .putInt(GPU_LAYERS + model.key, settings.gpuLayers ?: -1)
+            .putBoolean(FLASH_STREAMING + model.key, settings.flashStreaming)
+            .apply()
+        _backendSettings.value = _backendSettings.value + (model.key to settings)
     }
 
     private val _downloadStatus = MutableStateFlow<Map<ModelVariant, DownloadStatus>>(

@@ -15,7 +15,9 @@ import androidx.navigation.navArgument
 import app.opensleep.data.local.SleepDatabase
 import app.opensleep.data.repository.ChatRepository
 import app.opensleep.data.repository.SleepRepository
+import app.opensleep.domain.ChatEngine
 import app.opensleep.domain.HealthSyncManager
+import app.opensleep.domain.LlmHubModels
 import app.opensleep.domain.LiteRtManager
 import app.opensleep.domain.ModelDownloadManager
 import app.opensleep.ui.screens.*
@@ -45,13 +47,19 @@ fun AppNavigation() {
     val healthSync = remember { HealthSyncManager(context) }
     val liteRt = remember { LiteRtManager(context) }
     val downloadMgr = remember { ModelDownloadManager(context) }
+    val llmHub = remember { LlmHubModels(context.applicationContext) }
+    val chatEngine = remember { ChatEngine(context.applicationContext, liteRt, downloadMgr, llmHub) }
 
     val homeVm = remember { HomeViewModel(sleepRepo, healthSync) }
     val historyVm = remember { HistoryViewModel(sleepRepo, healthSync) }
-    val chatVm = remember { AiChatViewModel(chatRepo, sleepRepo, liteRt, downloadMgr) }
-    val settingsVm = remember { SettingsViewModel(context.applicationContext as android.app.Application, downloadMgr) }
+    val chatVm = remember { AiChatViewModel(chatRepo, sleepRepo, chatEngine, downloadMgr) }
+    val settingsVm = remember { SettingsViewModel(context.applicationContext as android.app.Application, downloadMgr, llmHub) }
     val billingMgr = remember { app.opensleep.domain.BillingManager(context) }
     val billingVm = remember { app.opensleep.viewmodel.BillingViewModel(billingMgr) }
+
+    // A model takes gigabytes of memory, which would get a night's tracking killed.
+    val isSleeping by homeVm.isSleeping.collectAsState()
+    LaunchedEffect(isSleeping) { if (isSleeping) chatEngine.unload() }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()

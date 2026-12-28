@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Satın alımlar geri yüklenemedi.</string>
     <string name="billing_loading">Google Play ayrıntıları yükleniyor… lütfen tekrar dene.</string>
     <string name="billing_purchase_failed">Satın alma tamamlanamadı.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">LLM Hub modelleri</string>
+    <string name="llmhub_models_desc">OpenSleep bu modelleri yalnızca okur. Modelleri LLM Hub\'da indirebilir veya silebilirsiniz.</string>
+    <string name="llmhub_no_models">LLM Hub\'da henüz indirilmiş bir dil modeli yok.</string>
+    <string name="llmhub_needs_update">Modellerini burada kullanmak için LLM Hub\'ı güncelleyin.</string>
+    <string name="model_load_failed">Model yüklenemedi. Daha küçük bir model veya daha küçük bir bağlam boyutu deneyin.</string>
+    <string name="gemini_nano_download_desc">Google\'ın yerleşik modeli. Android bunu tüm uygulamalar için bir kez indirir.</string>
+    <string name="gemini_nano_ready_desc">Yerleşik · indirme gerekmez</string>
+    <string name="select_backend">Arka Uç Seç</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">GPU katmanları: %1$d</string>
+    <string name="flash_streaming_title">Depolamadan akış</string>
+    <string name="flash_streaming_hint">RAM\'den büyük MoE modellerini yüklemeye yardımcı olur.</string>
+    <string name="npu_large_model_hint">3 GB\'tan büyük modellerde NPU\'ya sığması için GPU katmanlarını azaltın.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">LLM Hub\'dan kullanıma hazır</string>
+    <string name="llmhub_get">LLM Hub\'ı edinin</string>
+    <string name="llmhub_get_desc">İsteğe bağlı. LLM Hub\'da indirdiğiniz dil modelleri OpenSleep\'te de çalışır.</string>
 </resources>

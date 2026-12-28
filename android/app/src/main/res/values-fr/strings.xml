@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Impossible de restaurer les achats.</string>
     <string name="billing_loading">Chargement des informations Google Play… veuillez réessayer.</string>
     <string name="billing_purchase_failed">L\'achat n\'a pas pu être finalisé.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">Modèles de LLM Hub</string>
+    <string name="llmhub_models_desc">OpenSleep ne fait que lire ces modèles. Téléchargez-les ou supprimez-les dans LLM Hub.</string>
+    <string name="llmhub_no_models">Aucun modèle de langage n\'est encore téléchargé dans LLM Hub.</string>
+    <string name="llmhub_needs_update">Mettez à jour LLM Hub pour utiliser ses modèles ici.</string>
+    <string name="model_load_failed">Impossible de charger le modèle. Essayez un modèle plus petit ou un contexte plus court.</string>
+    <string name="gemini_nano_download_desc">Le modèle intégré de Google. Android le télécharge une seule fois pour toutes les applis.</string>
+    <string name="gemini_nano_ready_desc">Intégré · aucun téléchargement</string>
+    <string name="select_backend">Sélectionner le Backend</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">Couches GPU: %1$d</string>
+    <string name="flash_streaming_title">Streaming depuis le stockage</string>
+    <string name="flash_streaming_hint">Aide à charger des modèles MoE plus grands que la RAM.</string>
+    <string name="npu_large_model_hint">Modèles de plus de 3 Go : réduisez les couches GPU pour qu\'ils tiennent dans le NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">Prêt à l\'emploi depuis LLM Hub</string>
+    <string name="llmhub_get">Obtenir LLM Hub</string>
+    <string name="llmhub_get_desc">Facultatif. Les modèles de langage téléchargés dans LLM Hub fonctionnent aussi dans OpenSleep.</string>
 </resources>

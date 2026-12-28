@@ -7,7 +7,12 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.opensleep.domain.BackendSettings
+import app.opensleep.domain.ChatModel
 import app.opensleep.domain.DownloadStatus
+import app.opensleep.domain.GeminiNanoModel
+import app.opensleep.domain.LlmHubModels
+import app.opensleep.domain.LlmHubState
 import app.opensleep.domain.ModelDownloadManager
 import app.opensleep.domain.ModelVariant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +22,19 @@ import java.util.Locale
 
 class SettingsViewModel(
     application: Application,
-    private val downloadManager: ModelDownloadManager
+    private val downloadManager: ModelDownloadManager,
+    private val llmHub: LlmHubModels
 ) : AndroidViewModel(application) {
 
     val downloadStatus = downloadManager.downloadStatus
-    val activeVariant = downloadManager.activeVariant
+    val activeModel = downloadManager.activeModel
+    /** LLM Hub's downloaded models; see [refreshModels]. */
+    val llmHubState = llmHub.state
+    private val geminiNano = GeminiNanoModel(application, viewModelScope)
+    val geminiNanoStatus = geminiNano.status
     val contextWindowSizes = downloadManager.contextWindowSizes
     val useGpu = downloadManager.useGpu
+    val backendSettings = downloadManager.backendSettings
 
     private val sharedPrefs = application.getSharedPreferences("opensleep_settings", Context.MODE_PRIVATE)
 
@@ -64,18 +75,31 @@ class SettingsViewModel(
 
     fun deleteModel(variant: ModelVariant) {
         downloadManager.deleteModel(variant)
-        if (activeVariant.value == variant) {
-            downloadManager.setActiveVariant(null)
+        val inLlmHub = (llmHubState.value as? LlmHubState.Ready)?.copyOf(variant) != null
+        if (activeModel.value == ChatModel.Downloaded(variant) && !inLlmHub) {
+            downloadManager.setActiveModel(null)
         }
     }
 
-    fun setActiveVariant(variant: ModelVariant) {
-        downloadManager.setActiveVariant(variant)
+    fun setActiveModel(model: ChatModel) {
+        downloadManager.setActiveModel(model)
     }
 
-    fun setContextWindowSize(variant: ModelVariant, size: Int) {
-        downloadManager.setContextWindowSize(variant, size)
+    fun setContextWindowSize(model: ChatModel, size: Int) {
+        downloadManager.setContextWindowSize(model, size)
     }
+
+    fun setBackendSettings(model: ChatModel, settings: BackendSettings) {
+        downloadManager.setBackendSettings(model, settings)
+    }
+
+    /** Reads LLM Hub's models and Gemini Nano's status again; both can change outside OpenSleep. */
+    fun refreshModels() {
+        viewModelScope.launch { llmHub.refresh() }
+        geminiNano.refresh()
+    }
+
+    fun downloadGeminiNano() = geminiNano.download()
 
     fun setUseGpu(value: Boolean) {
         downloadManager.setUseGpu(value)

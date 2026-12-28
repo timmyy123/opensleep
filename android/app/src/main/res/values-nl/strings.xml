@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Aankopen herstellen is mislukt.</string>
     <string name="billing_loading">Google Play-gegevens laden… probeer het opnieuw.</string>
     <string name="billing_purchase_failed">De aankoop kon niet worden voltooid.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">Modellen van LLM Hub</string>
+    <string name="llmhub_models_desc">OpenSleep leest deze modellen alleen. Download of verwijder ze in LLM Hub.</string>
+    <string name="llmhub_no_models">Er zijn nog geen taalmodellen gedownload in LLM Hub.</string>
+    <string name="llmhub_needs_update">Werk LLM Hub bij om de modellen ervan hier te gebruiken.</string>
+    <string name="model_load_failed">Het model kan niet worden geladen. Probeer een kleiner model of een kleinere context.</string>
+    <string name="gemini_nano_download_desc">Het ingebouwde model van Google. Android downloadt het één keer voor alle apps.</string>
+    <string name="gemini_nano_ready_desc">Ingebouwd · geen download nodig</string>
+    <string name="select_backend">Backend kiezen</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">GPU-lagen: %1$d</string>
+    <string name="flash_streaming_title">Streamen vanaf opslag</string>
+    <string name="flash_streaming_hint">Helpt MoE-modellen te laden die groter zijn dan het RAM.</string>
+    <string name="npu_large_model_hint">Modellen boven 3 GB: verlaag het aantal GPU-lagen zodat ze in de NPU passen.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">Klaar voor gebruik vanuit LLM Hub</string>
+    <string name="llmhub_get">Download LLM Hub</string>
+    <string name="llmhub_get_desc">Optioneel. Taalmodellen die je in LLM Hub downloadt, werken ook in OpenSleep.</string>
 </resources>

@@ -2,9 +2,11 @@ import Foundation
 import Combine
 import SwiftUI
 
+/// The models OpenSleep downloads itself, from the same commits as LLM Hub.
 enum ModelVariant: String, CaseIterable, Identifiable {
     case e2b = "gemma-4-E2B-it.litertlm"
     case e4b = "gemma-4-E4B-it.litertlm"
+    case lfm3 = "LFM3-1.7B-QAD-Q4_0.gguf"
 
     var id: String { rawValue }
 
@@ -12,17 +14,29 @@ enum ModelVariant: String, CaseIterable, Identifiable {
         switch self {
         case .e2b: return "Gemma 4 E2B (~2.41 GB)"
         case .e4b: return "Gemma 4 E4B (~3.41 GB)"
+        case .lfm3: return "LFM3 1.7B Q4_0 (~0.98 GB)"
         }
     }
 
-    var sizeGB: Double { self == .e2b ? 2.41 : 3.41 }
+    var sizeGB: Double {
+        switch self {
+        case .e2b: return 2.41
+        case .e4b: return 3.41
+        case .lfm3: return 0.98
+        }
+    }
+
+    /// Runs on LLM Hub's llama.cpp; the others run on LiteRT-LM.
+    var isGguf: Bool { rawValue.hasSuffix(".gguf") }
 
     var downloadURL: URL {
         switch self {
         case .e2b:
             return URL(string: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/a4a831c060880f3733135ad22f10e0e9f758f45d/gemma-4-E2B-it.litertlm")!
         case .e4b:
-            return URL(string: "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/65ce5ba80d8790d66ef11d82d7d079a06f3fef97/gemma-4-E4B-it.litertlm")!
+            return URL(string: "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/gemma-4-E4B-it.litertlm")!
+        case .lfm3:
+            return URL(string: "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/b3f2ae5d73cd3c91bf40e8ba752c648aa05dffdf/LFM3-1.7B-QAD-Q4_0.gguf")!
         }
     }
 }
@@ -33,15 +47,24 @@ enum DownloadState: Equatable {
     case paused(progress: Double, downloadedBytes: Int64, totalBytes: Int64)
     case done
     case failed(String)
+
+    /// OpenSleep has the model, or is getting it.
+    var hasFile: Bool {
+        switch self {
+        case .idle, .failed: false
+        case .downloading, .paused, .done: true
+        }
+    }
 }
 
 class ModelDownloadManager: NSObject, ObservableObject, URLSessionDownloadDelegate, @unchecked Sendable {
 
     @MainActor @Published var downloadStates: [ModelVariant: DownloadState] = [:]
 
-    // Holds either a ModelVariant raw value or `appleIntelligenceId`.
+    // Holds a ModelVariant raw value, `appleIntelligenceId`, or `sharedPrefix` and the id of one of LLM Hub's models.
     @AppStorage("active_model_variant") private var activeVariantId: String = ""
     private static let appleIntelligenceId = "apple_intelligence"
+    private static let sharedPrefix = "llmhub:"
 
     var activeVariant: ModelVariant? {
         get { ModelVariant(rawValue: activeVariantId) }
@@ -60,7 +83,45 @@ class ModelDownloadManager: NSObject, ObservableObject, URLSessionDownloadDelega
         }
     }
 
-    @Published var contextWindowSizes: [ModelVariant: Int] = [:]
+    /// The id of the LLM Hub model the sleep coach should use.
+    var activeSharedModelId: String? {
+        get { activeVariantId.hasPrefix(Self.sharedPrefix) ? String(activeVariantId.dropFirst(Self.sharedPrefix.count)) : nil }
+        set {
+            objectWillChange.send()
+            activeVariantId = newValue.map { Self.sharedPrefix + $0 } ?? ""
+        }
+    }
+
+    /// The context size chosen for a model, by its ModelVariant raw value or LLM Hub id.
+    func contextSize(for modelId: String) -> Int {
+        let size = UserDefaults.standard.integer(forKey: "context_window_size_\(modelId)")
+        return size == 0 ? 4096 : size
+    }
+
+    func setContextSize(_ size: Int, for modelId: String) {
+        objectWillChange.send()
+        UserDefaults.standard.set(size, forKey: "context_window_size_\(modelId)")
+    }
+
+    /// LLM Hub's "GPU layers" setting for a GGUF model, or nil for all of them.
+    func gpuLayers(for modelId: String) -> Int? {
+        UserDefaults.standard.object(forKey: "gpu_layers_\(modelId)") as? Int
+    }
+
+    func setGpuLayers(_ layers: Int?, for modelId: String) {
+        objectWillChange.send()
+        UserDefaults.standard.set(layers, forKey: "gpu_layers_\(modelId)")
+    }
+
+    /// LLM Hub's "Flash streaming" setting for one of its mixture-of-experts models.
+    func flashStreaming(for modelId: String) -> Bool {
+        UserDefaults.standard.object(forKey: "flash_streaming_\(modelId)") as? Bool ?? true
+    }
+
+    func setFlashStreaming(_ on: Bool, for modelId: String) {
+        objectWillChange.send()
+        UserDefaults.standard.set(on, forKey: "flash_streaming_\(modelId)")
+    }
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: "app.opensleep.modeldownload")
@@ -78,17 +139,12 @@ class ModelDownloadManager: NSObject, ObservableObject, URLSessionDownloadDelega
     override init() {
         super.init()
         var states: [ModelVariant: DownloadState] = [:]
-        var sizes: [ModelVariant: Int] = [:]
         for variant in ModelVariant.allCases {
             states[variant] = isDownloaded(variant) ? .done : .idle
-            let size = UserDefaults.standard.integer(forKey: "context_window_size_\(variant.rawValue)")
-            sizes[variant] = size == 0 ? 4096 : size
         }
         let finalStates = states
-        let finalSizes = sizes
         Task { @MainActor [weak self] in
             self?.downloadStates = finalStates
-            self?.contextWindowSizes = finalSizes
         }
     }
 
@@ -99,12 +155,6 @@ class ModelDownloadManager: NSObject, ObservableObject, URLSessionDownloadDelega
     func modelPath(_ variant: ModelVariant) -> String {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent(variant.rawValue).path
-    }
-
-    @MainActor
-    func setContextWindowSize(_ size: Int, for variant: ModelVariant) {
-        UserDefaults.standard.set(size, forKey: "context_window_size_\(variant.rawValue)")
-        self.contextWindowSizes[variant] = size
     }
 
     @MainActor
@@ -170,11 +220,12 @@ class ModelDownloadManager: NSObject, ObservableObject, URLSessionDownloadDelega
     }
 
     @MainActor
-    func deleteModel(_ variant: ModelVariant) {
+    /// `keepActive`: the model stays the chosen one, since LLM Hub has the same file.
+    func deleteModel(_ variant: ModelVariant, keepActive: Bool) {
         cancelModelDownload(variant)
         try? FileManager.default.removeItem(atPath: modelPath(variant))
         downloadStates[variant] = .idle
-        if activeVariant == variant {
+        if activeVariant == variant, !keepActive {
             activeVariant = nil
         }
     }

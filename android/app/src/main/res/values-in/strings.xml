@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Gagal memulihkan pembelian.</string>
     <string name="billing_loading">Memuat detail Google Play… silakan coba lagi.</string>
     <string name="billing_purchase_failed">Pembelian tidak dapat diselesaikan.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">Model dari LLM Hub</string>
+    <string name="llmhub_models_desc">OpenSleep hanya membaca model ini. Unduh atau hapus model di LLM Hub.</string>
+    <string name="llmhub_no_models">Belum ada model bahasa yang diunduh di LLM Hub.</string>
+    <string name="llmhub_needs_update">Perbarui LLM Hub untuk memakai modelnya di sini.</string>
+    <string name="model_load_failed">Model tidak dapat dimuat. Coba model atau ukuran konteks yang lebih kecil.</string>
+    <string name="gemini_nano_download_desc">Model bawaan Google. Android mengunduhnya sekali untuk semua aplikasi.</string>
+    <string name="gemini_nano_ready_desc">Bawaan · tidak perlu diunduh</string>
+    <string name="select_backend">Pilih Backend</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">Lapisan GPU: %1$d</string>
+    <string name="flash_streaming_title">Streaming dari penyimpanan</string>
+    <string name="flash_streaming_hint">Membantu memuat model MoE yang lebih besar dari RAM.</string>
+    <string name="npu_large_model_hint">Model di atas 3 GB: kurangi lapisan GPU agar muat di NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">Siap digunakan dari LLM Hub</string>
+    <string name="llmhub_get">Dapatkan LLM Hub</string>
+    <string name="llmhub_get_desc">Opsional. Model bahasa yang Anda unduh di LLM Hub juga bisa dipakai di OpenSleep.</string>
 </resources>

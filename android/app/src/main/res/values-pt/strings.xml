@@ -130,4 +130,24 @@
     <string name="billing_restore_failed">Não foi possível restaurar as compras.</string>
     <string name="billing_loading">Carregando detalhes do Google Play… tente novamente.</string>
     <string name="billing_purchase_failed">Não foi possível concluir a compra.</string>
+
+    <!-- Models from LLM Hub, Gemini Nano -->
+    <string name="section_llmhub_models">Modelos do LLM Hub</string>
+    <string name="llmhub_models_desc">O OpenSleep apenas lê estes modelos. Baixe ou exclua-os no LLM Hub.</string>
+    <string name="llmhub_no_models">Ainda não há modelos de linguagem baixados no LLM Hub.</string>
+    <string name="llmhub_needs_update">Atualize o LLM Hub para usar os modelos dele aqui.</string>
+    <string name="model_load_failed">Não foi possível carregar o modelo. Tente um modelo menor ou um contexto menor.</string>
+    <string name="gemini_nano_download_desc">O modelo integrado do Google. O Android o baixa uma única vez para todos os apps.</string>
+    <string name="gemini_nano_ready_desc">Integrado · sem download</string>
+    <string name="select_backend">Selecionar backend</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="gpu_layers_label">Camadas de GPU: %1$d</string>
+    <string name="flash_streaming_title">Streaming do armazenamento</string>
+    <string name="flash_streaming_hint">Ajuda a carregar modelos MoE maiores que a RAM.</string>
+    <string name="npu_large_model_hint">Modelos acima de 3 GB: reduza as camadas de GPU para caberem na NPU.</string>
+    <string name="backend_npu">NPU (Hexagon)</string>
+    <string name="llmhub_ready">Pronto para usar a partir do LLM Hub</string>
+    <string name="llmhub_get">Obter o LLM Hub</string>
+    <string name="llmhub_get_desc">Opcional. Os modelos de linguagem que você baixa no LLM Hub também funcionam no OpenSleep.</string>
 </resources>
