@@ -1,3 +1,6 @@
-android/app/release/app-release.aab
 
-android/app/release/app-release.aab
+
+# Android release build outputs
+android/app/release/*.aab
+android/app/release/*.apk
+android/app/release/mapping.txt
