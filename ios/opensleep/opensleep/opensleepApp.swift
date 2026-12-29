@@ -14,7 +14,7 @@ struct opensleepApp: App {
 
     init() {
         do {
-            container = try ModelContainer(for: SleepSession.self, ChatMessage.self)
+            container = try SleepStore.open()
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
