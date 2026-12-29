@@ -20,6 +20,7 @@ import app.opensleep.domain.HealthSyncManager
 import app.opensleep.domain.LlmHubModels
 import app.opensleep.domain.LiteRtManager
 import app.opensleep.domain.ModelDownloadManager
+import app.opensleep.ui.icons.AiChatIcon
 import app.opensleep.ui.screens.*
 import app.opensleep.ui.theme.IndigoAccent
 import app.opensleep.ui.theme.NavyDeep
@@ -33,7 +34,7 @@ import app.opensleep.R
 sealed class Screen(val route: String, @StringRes val labelId: Int, val icon: ImageVector) {
     object Home : Screen("home", R.string.menu_sleep, Icons.Default.Bedtime)
     object History : Screen("history", R.string.menu_history, Icons.Default.BarChart)
-    object Chat : Screen("chat", R.string.menu_chat, Icons.Default.AutoAwesome)
+    object Chat : Screen("chat", R.string.menu_chat, AiChatIcon)
     object Settings : Screen("settings", R.string.menu_settings, Icons.Default.Settings)
     object Detail : Screen("detail/{sessionId}", R.string.menu_settings, Icons.Default.Info)
 }

@@ -1,5 +1,6 @@
 package app.opensleep.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -280,12 +282,20 @@ fun SettingsScreen(
                         modifier = Modifier.size(42.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPremium) Icons.Default.Verified else Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = if (isPremium) Color(0xFF4ADE80) else IndigoLight,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (isPremium) {
+                                Icon(
+                                    imageVector = Icons.Default.Verified,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4ADE80),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(R.drawable.logo_icon),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
                         }
                     }
 

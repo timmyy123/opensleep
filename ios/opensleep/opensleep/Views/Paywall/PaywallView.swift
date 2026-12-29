@@ -66,15 +66,10 @@ struct PaywallView: View {
                                     )
                                     .frame(width: compact ? 52 : 72, height: compact ? 52 : 72)
                                 
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: compact ? 24 : 34, weight: .semibold))
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            colors: [Color.indigoLight, Color.cyanAccent],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
+                                Image(decorative: "LogoIcon")
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .frame(width: compact ? 48 : 68, height: compact ? 48 : 68)
                             }
                             .shadow(color: Color.indigoAccent.opacity(0.3), radius: 16, x: 0, y: 6)
                             
@@ -284,23 +279,17 @@ struct PaywallView: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
+            Group {
                 if storeKit.isPurchasing {
                     ProgressView()
                         .tint(.white)
+                } else if let price = storeKit.product?.displayPrice {
+                    Text(String(format: String(localized: "paywall_unlock_with_price"), price))
                 } else {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 16, weight: .bold))
-                                
-                    if let price = storeKit.product?.displayPrice {
-                        Text(String(format: String(localized: "paywall_unlock_with_price"), price))
-                            .font(.system(size: 17, weight: .bold))
-                    } else {
-                        Text("paywall_unlock_button")
-                            .font(.system(size: 17, weight: .bold))
-                    }
+                    Text("paywall_unlock_button")
                 }
             }
+            .font(.system(size: 17, weight: .bold))
             .frame(maxWidth: .infinity)
             .frame(height: 52)
             .background(

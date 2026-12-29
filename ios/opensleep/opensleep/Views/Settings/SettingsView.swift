@@ -289,9 +289,16 @@ struct SettingsView: View {
                 Circle()
                     .fill(storeKit.isPremium ? Color.greenAccent.opacity(0.18) : Color.indigoAccent.opacity(0.2))
                     .frame(width: 44, height: 44)
-                Image(systemName: storeKit.isPremium ? "checkmark.seal.fill" : "sparkles")
-                    .font(.system(size: 20))
-                    .foregroundStyle(storeKit.isPremium ? Color.greenAccent : Color.indigoLight)
+                if storeKit.isPremium {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.greenAccent)
+                } else {
+                    Image(decorative: "LogoIcon")
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 42, height: 42)
+                }
             }
 
             VStack(alignment: .leading, spacing: 3) {

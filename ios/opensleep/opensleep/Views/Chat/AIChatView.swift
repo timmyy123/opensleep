@@ -137,12 +137,12 @@ struct AIChatView: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(LinearGradient(colors: [.purpleGlow, .indigoAccent],
-                                        startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 36, height: 36)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.white)
+                    .fill(Color.indigoAccent.opacity(0.16))
+                    .frame(width: 40, height: 40)
+                Image(decorative: "LogoIcon")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 38, height: 38)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("ai_chat_title")

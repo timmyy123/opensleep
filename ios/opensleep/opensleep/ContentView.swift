@@ -43,7 +43,7 @@ struct ContentView: View {
                 }
             }
             .tabItem {
-                Label("tab_chat", systemImage: "sparkles")
+                Label("tab_chat", image: "AIChatIcon")
             }
 
             SettingsView(downloadManager: downloadManager)

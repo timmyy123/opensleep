@@ -2,6 +2,7 @@ package app.opensleep.ui.screens
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,11 +113,10 @@ fun PaywallScreen(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
+                Image(
+                    painter = painterResource(R.drawable.logo_icon),
                     contentDescription = null,
-                    tint = CyanAccent,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(64.dp)
                 )
             }
 
@@ -270,13 +271,6 @@ fun PaywallScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = IndigoAccent)
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-
                 val buttonText = if (formattedPrice != null) {
                     stringResource(R.string.paywall_unlock_with_price, formattedPrice!!)
                 } else {
