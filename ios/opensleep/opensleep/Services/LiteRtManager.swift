@@ -39,6 +39,9 @@ class LiteRtManager: ObservableObject {
     private var replyTask: Task<Void, Never>?
     /// Counts unloads, so a load that was overtaken by one does not come back as ready.
     private var unloads = 0
+    /// Whether llama.cpp was started. Its first use compiles its GPU code, which can take longer than the 10 seconds
+    /// iOS gives an app that is going to the background, so nothing but loading a .gguf file may start it.
+    private var usesLlamaCpp = false
 
     /// `gpuLayers` (nil for all) and `flashStreaming` (for a mixture-of-experts model) apply to .gguf files.
     @MainActor
@@ -49,6 +52,7 @@ class LiteRtManager: ObservableObject {
         await unload()
         let unloadsBefore = unloads
         state = .loading
+        if path.lowercased().hasSuffix(".gguf") { usesLlamaCpp = true }
 
         do {
             let model: Loaded = path.lowercased().hasSuffix(".gguf")
@@ -105,7 +109,8 @@ class LiteRtManager: ObservableObject {
         // the GPU.
         let flashStreaming = isMoe && request.flashStreaming
         let allLayers = layers ?? GGUFLayerLimits.unknown
-        try await DirectLlamaCppBackend.shared.load(
+        // The first use starts the engine: not on the main thread.
+        try await Task.detached { DirectLlamaCppBackend.shared }.value.load(
             path: request.path, projector: nil, contextSize: size,
             gpuLayers: flashStreaming ? 0 : min(request.gpuLayers ?? allLayers, allLayers),
             flashStreaming: flashStreaming, gpuPrefill: true
@@ -203,7 +208,7 @@ class LiteRtManager: ObservableObject {
         loaded = nil
         current = nil
         state = .unloaded
-        await DirectLlamaCppBackend.shared.unload()
+        if usesLlamaCpp { await Task.detached { await DirectLlamaCppBackend.shared.unload() }.value }
     }
 }
 #else
