@@ -31,7 +31,7 @@ struct opensleepApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .modelContainer(container)
                 .environmentObject(tracker)
                 .environmentObject(healthKit)

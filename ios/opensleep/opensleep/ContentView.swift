@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// The app under its launch animation. The app is built at once, so launch takes no longer to be ready.
+struct RootView: View {
+    @State private var isShowingSplash = true
+
+    var body: some View {
+        ZStack {
+            ContentView()
+            if isShowingSplash {
+                SplashScreenView { isShowingSplash = false }
+                    .transition(.identity)
+            }
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var tracker: SleepTrackerService
     @EnvironmentObject var healthKit: HealthKitManager
