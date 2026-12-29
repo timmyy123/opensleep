@@ -1,117 +1,80 @@
 # OpenSleep
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-iOS%20%7C%20Android-4f46e5?style=for-the-badge&logo=apple&logoColor=white" alt="Platform Supported" />
-  <img src="https://img.shields.io/badge/AI-Gemma%204%20(Local)-db2777?style=for-the-badge&logo=google-gemma&logoColor=white" alt="AI Engine" />
-  <img src="https://img.shields.io/badge/Privacy-100%25%20On--Device-059669?style=for-the-badge&logo=shield&logoColor=white" alt="Privacy Level" />
-  <img src="https://img.shields.io/badge/Source-Open%20Source-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Open Source" />
-</p>
+OpenSleep tracks your sleep stages with just your phone, no watch or ring, and has an AI sleep coach that runs on the device. It's a native app for iPhone, iPad and Android.
 
-<p align="center">
+<p>
   <a href="https://apps.apple.com/us/app/open-sleep/id6775201826"><img src="https://upload.wikimedia.org/wikipedia/commons/3/3c/Download_on_the_App_Store_Badge.svg" alt="Download on the App Store" height="40" /></a>
   &nbsp;&nbsp;
   <a href="https://play.google.com/store/apps/details?id=tech.opensleep"><img src="./google-play-badge.svg" alt="Get it on Google Play" height="40" /></a>
 </p>
 
----
+Sleep tracking is free. The AI sleep coach is a one-time purchase with no subscription.
 
-### **OpenSleep** is a next-generation, premium sleep tracking application that redefines personal sleep science through a uncompromising **100% on-device, private-first architecture**. 
+## Sleep tracking
 
-Unlike standard trackers that transmit your personal bio-data to remote servers, OpenSleep does all of its telemetry processing and advanced AI analysis directly on your smartphone. Featuring a fully integrated, localized **Gemma 4 AI Sleep Coach**, OpenSleep delivers personalized wellness guidance with complete cloud isolation.
+Pick one of two ways to track:
 
----
+- **Sonar:** leave the phone on the nightstand. It plays a quiet 18 to 22 kHz sweep, above what most adults can hear, and picks up your movement from the echo. The sound is analyzed as it comes in and never saved.
+- **Mattress:** put the phone on the mattress next to you, and the motion sensor follows your movement.
 
-## Key Pillars
+In the morning you get your night as awake, REM, light and deep sleep, plus a history by day, week, month and year. Nights can be saved to Apple Health or Health Connect, and OpenSleep can show sleep already recorded there.
 
-### 1. 100% On-Device & Zero-Server Privacy
-* **Local Active Telemetry**: Ultrasonic sonar echo processing and motion actigraphy are analyzed completely on-device. Raw audio is processed in memory and never stored or transmitted.
-* **No External Servers**: Zero analytics endpoints, zero tracking SDKs, and zero database synchronization in the cloud. Your data belongs to you alone.
-* **Health Integration**: Syncs directly and securely with native system aggregates (**Apple Health** on iOS, **Google Health Connect** on Android) through highly secure local APIs.
+## AI sleep coach
 
-### 2. Local Gemma 4 AI Coach
-* **Fully Offline Intelligence**: OpenSleep runs a highly optimized, localized **Gemma 4 LLM** directly on-device. No API requests, no cloud latency, and no chance of conversation leakage.
-* **Smart Sleep Analytics**: The AI coach reads your sleep patterns locally to offer customized tips for improving sleep hygiene, tracking circadian rhythm, and managing daytime sleepiness.
-* **Dynamic Chat Interface**: A gorgeous, reactive conversation dashboard supporting markdown rendering, tabular sleep summaries, and granular context window controls.
+Ask about your night, your routine or why you wake up tired. The coach sees your sleep data and answers on the device. You choose the model:
 
-### 3. High-Precision Dual-Mode Sleep Tracking
-* **Contactless Sonar (Active Ultrasonic)**: Uses the device speaker to emit inaudible high-frequency sound chirps (~18 kHz - 22 kHz) and records the reflected echo via the microphone. An on-device DSP pipeline (high-pass Butterworth filtering, FFT power spectrum analysis, and correlation mapping) detects respiration rates and body movement contactless from a nightstand.
-* **Mattress Actigraphy (3-Axis Motion)**: Uses low-latency accelerometer and gyroscope updates to record physical body movement when the phone is placed flat on the mattress.
-* **Scientific Sleep Staging**: Combines actigraphy and sonar activity to compute precise Deep, Light, REM, and Awake sleep stages through aligned heuristic models.
+| Model | iPhone and iPad | Android |
+| :--- | :--- | :--- |
+| Gemma 4 E2B and E4B | Yes | Yes |
+| LFM3 1.7B | Yes | Yes |
+| Built into the system | Apple Intelligence | Gemini Nano, on supported phones |
+| Your models from LLM Hub | Yes | Coming soon |
 
----
+## Works with LLM Hub
 
-## Architecture & Data Flow
+[LLM Hub](https://github.com/timmyy123/LLM-Hub) is our other open-source app, for chat, image, video and music generation on your own device. If you have both, OpenSleep's coach can use the language models you already downloaded in LLM Hub, so you don't download or store them twice.
 
-Below is the design of the on-device environment showing the active tracking loops and cloud isolation:
+- **No setup:** the models show up in OpenSleep's settings by themselves.
+- **Read only:** OpenSleep only reads the models. You download and delete them in LLM Hub.
+- **Separate data:** your sleep records and chats stay in OpenSleep's own storage.
 
-```mermaid
-graph TD
-    subgraph Device ["User Device (iOS & Android)"]
-        subgraph Sensors ["Sensor Layer"]
-            Speaker["Ultrasound Chirps<br>(18 - 22 kHz)"]
-            Mic["Microphone Echo Input"]
-            Motion["3-Axis Motion Sensors<br>(Accel & Gyro)"]
-        end
+On iPhone and iPad this needs OpenSleep 1.0.8 and LLM Hub 1.7.0, or later. On Android it's coming in an update to both apps.
 
-        subgraph DSP ["On-Device DSP Pipeline"]
-            IIR["Butterworth IIR Filter"]
-            FFT["Real FFT Power Spectrum<br>(vDSP / JTransforms)"]
-            Aggregator["Low-Level Activity Aggregator"]
-        end
+[Get LLM Hub on the App Store](https://apps.apple.com/app/id6762511820), or see its [GitHub page](https://github.com/timmyy123/LLM-Hub) for Android and desktop.
 
-        subgraph Staging ["Sleep Staging & Sync"]
-            Analyzer["Sleep Stage Analyzer"]
-            Storage["Local DB & Sync<br>(Apple Health / Health Connect)"]
-        end
+## Privacy
 
-        Speaker -.->|Acoustic Echo| Mic
-        Mic -->|Raw PCM Buffer| IIR
-        IIR -->|Filtered Signal| FFT
-        FFT -->|Correlation & Spectrum| Aggregator
-        Motion -->|Direct Actigraphy| Aggregator
-        Aggregator -->|Normalized Activity| Analyzer
-        Analyzer -->|Sleep Stages| Storage
-        
-        Storage -->|Contextual Sleep Data| AI["Local Gemma 4 AI Coach<br>(On-Device LiteRT-LM)"]
-        User["User Interaction"] <-->|Chat Interface| AI
-    end
-    
-    subgraph Cloud ["External Network"]
-        direction LR
-        Server["External Server"] -.->|PROHIBITED / BLOCKED| Device
-    end
-    
-    style Device fill:#0f172a,stroke:#3b82f6,stroke-width:2px,color:#fff
-    style Cloud fill:#1e293b,stroke:#f43f5e,stroke-width:1px,stroke-dasharray: 5 5,color:#cbd5e1
-    style Sensors fill:#1e293b,stroke:#10b981,stroke-width:1px,color:#fff
-    style DSP fill:#1e293b,stroke:#8b5cf6,stroke-width:1px,color:#fff
-    style Staging fill:#1e293b,stroke:#3b82f6,stroke-width:1px,color:#fff
-    style AI fill:#1e293b,stroke:#ec4899,stroke-width:2px,color:#fff
-    style User fill:#334155,stroke:#94a3b8,stroke-width:1px,color:#fff
-    style Server fill:#1e293b,stroke:#f43f5e,stroke-width:1px,color:#94a3b8
+There's no account and no OpenSleep server. Sleep analysis and AI chats run on your device, and your nights and chats are stored there. The app goes online to download AI models and to handle the Premium purchase. Once a model is downloaded, tracking and the coach work offline.
+
+## Built with
+
+| | iPhone and iPad | Android |
+| :--- | :--- | :--- |
+| Language and UI | Swift, SwiftUI | Kotlin, Jetpack Compose |
+| Storage | SwiftData | Room |
+| Health data | Apple Health | Health Connect |
+| AI engines | LiteRT-LM, llama.cpp, Apple Foundation Models | LiteRT-LM, llama.cpp, ML Kit GenAI |
+| Minimum version | iOS 26 | Android 9 |
+
+## Build it yourself
+
+**iPhone and iPad:** open `ios/opensleep/opensleep.xcodeproj` in Xcode, choose your own signing team and run it on a device.
+
+**Android:** open the `android` folder in Android Studio, or run:
+
+```bash
+cd android && ./gradlew assembleDebug
 ```
 
----
+| Folder | What's in it |
+| :--- | :--- |
+| `ios/` | The iPhone and iPad app |
+| `ios/opensleep/LocalPackages/` | Google's Swift code for LiteRT-LM, and the llama.cpp build from LLM Hub |
+| `android/` | The Android app |
+| `store/` | Store texts, screenshots and the web tool that makes them. Not part of the app. |
 
-## Technology Stack
+## Contact
 
-| Platform | Frontend | Local Storage | AI Engine |
-| :--- | :--- | :--- | :--- |
-| **iOS** | Swift & SwiftUI (Premium UI Design) | SwiftData & Apple HealthKit | LiteRT-LM (Swift Package) |
-| **Android** | Kotlin & Jetpack Compose (Material 3) | Room & Google Health Connect | LiteRT-LM (Kotlin Library) |
+Found a bug or have an idea? [Open an issue](https://github.com/timmyy123/opensleep/issues) or email [timmy@opensleep.tech](mailto:timmy@opensleep.tech).
 
-> [!IMPORTANT]
-> **OpenSleep does not connect to the internet.**
-> It never collects, stores, or sells your personal information, sleep logs, audio metadata, or conversation histories. All AI calculations are run directly on the physical processor of your device.
-
----
-
-## Support & Community
-
-OpenSleep is an open-source project created and maintained for the benefit of developers and health enthusiasts alike. 
-
-* **GitHub Repository**: [https://github.com/timmyy123/opensleep](https://github.com/timmyy123/opensleep)
-* **Support Email**: If you have any inquiries, feedback, or need assistance, feel free to reach out directly to the creator at [timmy@opensleep.tech](mailto:timmy@opensleep.tech).
-
----
-*OpenSleep: Your Sleep, Your Data, 100% On-Device.*
+OpenSleep is a wellness tool, not a medical device.

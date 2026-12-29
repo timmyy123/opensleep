@@ -1,0 +1,4 @@
+# Not app code, so GitHub leaves it out of the language statistics:
+# the tools that make the store pages, and third-party packages.
+store/** linguist-vendored
+ios/opensleep/LocalPackages/** linguist-vendored
