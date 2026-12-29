@@ -38,7 +38,7 @@ Ask about your night, your routine or why you wake up tired. The coach sees your
 - **Read only:** OpenSleep only reads the models. You download and delete them in LLM Hub.
 - **Separate data:** your sleep records and chats stay in OpenSleep's own storage.
 
-On iPhone and iPad this needs OpenSleep 1.0.8 and LLM Hub 1.7.0, or later. On Android it's coming in an update to both apps.
+This works on iPhone and iPad, and it's coming to Android.
 
 [Get LLM Hub on the App Store](https://apps.apple.com/app/id6762511820), or see its [GitHub page](https://github.com/timmyy123/LLM-Hub) for Android and desktop.
 
