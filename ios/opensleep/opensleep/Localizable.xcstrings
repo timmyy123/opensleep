@@ -5748,133 +5748,133 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "احصل على LLM Hub"
+            "value" : "تنزيل"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hent LLM Hub"
+            "value" : "Hent"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LLM Hub laden"
+            "value" : "Laden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get LLM Hub"
+            "value" : "Get"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obtener LLM Hub"
+            "value" : "Obtener"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obtenir LLM Hub"
+            "value" : "Obtenir"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "להורדת LLM Hub"
+            "value" : "הורדה"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LLM Hub पाएं"
+            "value" : "पाएं"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dapatkan LLM Hub"
+            "value" : "Dapatkan"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ottieni LLM Hub"
+            "value" : "Ottieni"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LLM Hubを入手"
+            "value" : "入手"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LLM Hub 받기"
+            "value" : "받기"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hent LLM Hub"
+            "value" : "Hent"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Download LLM Hub"
+            "value" : "Download"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pobierz LLM Hub"
+            "value" : "Pobierz"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obter o LLM Hub"
+            "value" : "Obter"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скачать LLM Hub"
+            "value" : "Загрузить"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hämta LLM Hub"
+            "value" : "Hämta"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ดาวน์โหลด LLM Hub"
+            "value" : "รับ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LLM Hub'ı edinin"
+            "value" : "İndir"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Завантажити LLM Hub"
+            "value" : "Завантажити"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tải LLM Hub"
+            "value" : "Tải"
           }
         }
       }
@@ -5884,133 +5884,133 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اختياري. نماذج اللغة التي تنزّلها في LLM Hub تعمل أيضًا في OpenSleep."
+            "value" : "نماذج اللغة التي تنزّلها في LLM Hub تعمل أيضًا في OpenSleep."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valgfrit. Sprogmodeller, du henter i LLM Hub, virker også i OpenSleep."
+            "value" : "Sprogmodeller, du henter i LLM Hub, virker også i OpenSleep."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optional. Sprachmodelle, die du in LLM Hub herunterlädst, funktionieren auch in OpenSleep."
+            "value" : "Sprachmodelle, die du in LLM Hub herunterlädst, funktionieren auch in OpenSleep."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optional. Language models you download in LLM Hub also work in OpenSleep."
+            "value" : "Language models you download in LLM Hub also work in OpenSleep."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opcional. Los modelos de lenguaje que descargues en LLM Hub también funcionan en OpenSleep."
+            "value" : "Los modelos de lenguaje que descargues en LLM Hub también funcionan en OpenSleep."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Facultatif. Les modèles de langage téléchargés dans LLM Hub fonctionnent aussi dans OpenSleep."
+            "value" : "Les modèles de langage téléchargés dans LLM Hub fonctionnent aussi dans OpenSleep."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "לא חובה. מודלי שפה שמורידים ב-LLM Hub פועלים גם ב-OpenSleep."
+            "value" : "מודלי שפה שמורידים ב-LLM Hub פועלים גם ב-OpenSleep."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "वैकल्पिक। LLM Hub में डाउनलोड किए गए भाषा मॉडल OpenSleep में भी काम करते हैं।"
+            "value" : "LLM Hub में डाउनलोड किए गए भाषा मॉडल OpenSleep में भी काम करते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opsional. Model bahasa yang Anda unduh di LLM Hub juga bisa dipakai di OpenSleep."
+            "value" : "Model bahasa yang Anda unduh di LLM Hub juga bisa dipakai di OpenSleep."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Facoltativo. I modelli linguistici scaricati in LLM Hub funzionano anche in OpenSleep."
+            "value" : "I modelli linguistici scaricati in LLM Hub funzionano anche in OpenSleep."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "任意です。LLM Hubでダウンロードした言語モデルはOpenSleepでも使えます。"
+            "value" : "LLM Hubでダウンロードした言語モデルはOpenSleepでも使えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택 사항입니다. LLM Hub에서 다운로드한 언어 모델은 OpenSleep에서도 쓸 수 있습니다."
+            "value" : "LLM Hub에서 다운로드한 언어 모델은 OpenSleep에서도 쓸 수 있습니다."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valgfritt. Språkmodeller du laster ned i LLM Hub, fungerer også i OpenSleep."
+            "value" : "Språkmodeller du laster ned i LLM Hub, fungerer også i OpenSleep."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optioneel. Taalmodellen die je in LLM Hub downloadt, werken ook in OpenSleep."
+            "value" : "Taalmodellen die je in LLM Hub downloadt, werken ook in OpenSleep."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opcjonalnie. Modele językowe pobrane w LLM Hub działają też w OpenSleep."
+            "value" : "Modele językowe pobrane w LLM Hub działają też w OpenSleep."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opcional. Os modelos de linguagem que você baixa no LLM Hub também funcionam no OpenSleep."
+            "value" : "Os modelos de linguagem que você baixa no LLM Hub também funcionam no OpenSleep."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Необязательно. Языковые модели, скачанные в LLM Hub, работают и в OpenSleep."
+            "value" : "Языковые модели, скачанные в LLM Hub, работают и в OpenSleep."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valfritt. Språkmodeller som du laddar ner i LLM Hub fungerar även i OpenSleep."
+            "value" : "Språkmodeller som du laddar ner i LLM Hub fungerar även i OpenSleep."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ไม่บังคับ โมเดลภาษาที่ดาวน์โหลดใน LLM Hub ใช้ใน OpenSleep ได้ด้วย"
+            "value" : "โมเดลภาษาที่ดาวน์โหลดใน LLM Hub ใช้ใน OpenSleep ได้ด้วย"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İsteğe bağlı. LLM Hub'da indirdiğiniz dil modelleri OpenSleep'te de çalışır."
+            "value" : "LLM Hub'da indirdiğiniz dil modelleri OpenSleep'te de çalışır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Необов'язково. Мовні моделі, завантажені в LLM Hub, працюють і в OpenSleep."
+            "value" : "Мовні моделі, завантажені в LLM Hub, працюють і в OpenSleep."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không bắt buộc. Các mô hình ngôn ngữ bạn tải trong LLM Hub cũng dùng được trong OpenSleep."
+            "value" : "Các mô hình ngôn ngữ bạn tải trong LLM Hub cũng dùng được trong OpenSleep."
           }
         }
       }
@@ -6283,6 +6283,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chưa có mô hình ngôn ngữ nào được tải về trong LLM Hub."
+          }
+        }
+      }
+    },
+    "llmhub_subtitle" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذكاء اصطناعي خاص على جهازك"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat AI på din enhed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private KI direkt auf dem Gerät"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private AI on your device"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA privada en tu dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA privée sur votre appareil"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI פרטי שפועל במכשיר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके डिवाइस पर निजी AI"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI privat di perangkat Anda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA privata sul tuo dispositivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイス上で動くプライベートなAI"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기에서 실행되는 프라이빗 AI"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat AI på enheten din"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privé-AI op je apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prywatna AI na urządzeniu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA privada no seu dispositivo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приватный ИИ на устройстве"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat AI på din enhet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI ส่วนตัวบนอุปกรณ์ของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cihazınızda çalışan özel yapay zekâ"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приватний ШІ на пристрої"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI riêng tư trên thiết bị"
           }
         }
       }

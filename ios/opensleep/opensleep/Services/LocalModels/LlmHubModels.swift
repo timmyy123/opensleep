@@ -19,7 +19,7 @@ nonisolated struct SharedModel: Identifiable, Hashable, Sendable {
 final class LlmHubModels: ObservableObject {
     static let appGroup = "group.llmhub"
     /// LLM Hub on the App Store.
-    static let storeListing = URL(string: "https://apps.apple.com/app/id6762511820")!
+    static let appStoreID = 6762511820
 
     /// False until LLM Hub has been opened on this device.
     @Published private(set) var isInstalled = false

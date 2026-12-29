@@ -170,7 +170,17 @@ struct SettingsView: View {
 
                     // LLM Hub Models Section
                     if !llmHub.isInstalled {
-                        LlmHubLink()
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("section_llmhub_models")
+                                .font(AppTextStyle.titleLarge)
+                                .foregroundStyle(Color.indigoLight)
+
+                            Text("llmhub_get_desc")
+                                .font(AppTextStyle.bodySmall)
+                                .foregroundStyle(Color.textSecondary)
+
+                            LlmHubCard()
+                        }
                     } else if llmHub.models.isEmpty || !llmHub.others.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("section_llmhub_models")
@@ -385,27 +395,47 @@ struct AppleIntelligenceCard: View {
     }
 }
 
-/// The page to get LLM Hub from: a plain link, since OpenSleep needs nothing from it.
-struct LlmHubLink: View {
+/// LLM Hub the way the App Store lists an app. A tap anywhere on it opens its App Store page.
+struct LlmHubCard: View {
     var body: some View {
-        Link(destination: LlmHubModels.storeListing) {
-            GlassCard(padding: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("llmhub_get")
-                            .font(.system(size: 16, weight: .bold))
+        Button {
+            AppStorePage.show(appID: LlmHubModels.appStoreID)
+        } label: {
+            GlassCard(padding: 14) {
+                HStack(spacing: 14) {
+                    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    Image("LlmHubIcon")
+                        .resizable()
+                        .frame(width: 60, height: 60)
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5) }
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: "LLM Hub")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(Color.textPrimary)
-                        Text("llmhub_get_desc")
-                            .font(AppTextStyle.bodyMedium)
+                        Text("llmhub_subtitle")
+                            .font(.system(size: 13))
                             .foregroundStyle(Color.textSecondary)
                             .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    Image(systemName: "link")
-                        .foregroundStyle(Color.textTertiary)
+
+                    Spacer(minLength: 0)
+
+                    Text("llmhub_get")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 7)
+                        .background(Color.indigoAccent, in: Capsule())
+                        .fixedSize()
                 }
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 }
 
